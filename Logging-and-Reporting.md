@@ -1,36 +1,82 @@
 # Logging and Reporting
 
-Every BootstrapMate run writes one log file, updates two status artefacts, and optionally
-POSTs a run summary to an endpoint you nominate. This page is the reference for all of it, and
-ends with the sequence of lines a healthy run produces.
+Every BootstrapMate run gets its own session directory holding a human log and two
+machine-readable files, updates two status artefacts, and optionally POSTs a run summary to an
+endpoint you nominate. This page is the reference for all of it, and ends with the sequence of
+lines a healthy run produces.
 
 ## Where the logs are
+
+The logs root is:
 
 ```
 /Library/Managed Bootstrap/logs/
 ```
 
-One file per process run, named from the run's start time in local time:
+Under it, each run owns a session directory named for the day and the time the run started, in
+local time:
 
 ```
-2026-09-01-131514.log
+/Library/Managed Bootstrap/logs/2026-09-01/131514/
 ```
 
-The pattern is `yyyy-MM-dd-HHmmss` followed by `.log`. There is no size-based rotation and no
-appending — a new run means a new file. The GUI's Logs tab reads this exact directory.
+The day directory is `yyyy-MM-dd` and the session directory is `HHmmss`. If a previous run
+already started in the same second, the new run takes `HHmmss_2` through `HHmmss_9`. The run's
+session id is the two joined with a hyphen, for example `2026-09-01-131514` or
+`2026-09-01-131514_2`.
 
-The directory is created by the package's postinstall, and again by the CLI at startup if it
+A session directory holds three files:
+
+```
+bootstrap.log
+events.jsonl
+session.json
+```
+
+`bootstrap.log` is the human log described under [Line format](#line-format) below.
+`events.jsonl` and `session.json` are the same run in machine-readable form, described under
+[The session directory](#the-session-directory).
+
+There is no size-based rotation and no appending — a new run means a new session directory.
+
+The logs root is created by the package's postinstall, and again by the CLI at startup if it
 is missing. If it cannot be created the CLI writes
 `bootstrapmate: failed to create log directory <dir>: <err>` to stderr and continues with no
-log file. **There is no fallback log location.**
+log file. **There is no fallback log location outside the logs root.**
+
+### The flat fallback file
+
+If the session directory itself cannot be created — the directory tree is unwritable, or all
+nine same-second names are taken — the run falls back to a single flat file at the logs root,
+named from the start time:
+
+```
+/Library/Managed Bootstrap/logs/2026-09-01-131514.log
+```
+
+The pattern is `yyyy-MM-dd-HHmmss` followed by `.log`. That file carries the human log only;
+a run on the fallback path produces no `events.jsonl` and no `session.json`. Flat files left
+by the layout that preceded session directories look the same and are still listed by the GUI.
 
 ### Retention
 
-At logger initialisation, every file in the log directory ending in `.log` whose modification
-date is older than 30 days is deleted. The sweep is non-recursive and error-tolerant, and logs
-its own result as `Removed N log file(s) older than 30 days`.
+Retention runs at logger initialisation, before the new run's directory is created, and has
+three parts:
+
+* Day directories under the logs root whose `yyyy-MM-dd` name is older than 30 days are
+  removed, with everything in them.
+* Of the session directories that survive, the newest 100 across all days are kept and the
+  rest are removed. This cap exists so a host that runs often does not accumulate directories
+  faster than the age sweep clears them.
+* Loose `.log` files at the logs root — the fallback files above — are removed when their
+  modification date is older than 30 days. That sweep is non-recursive and error-tolerant.
+
+The run logs its own result as `Removed N log directory or file(s) past retention`.
 
 ## Line format
+
+This is the format of `bootstrap.log` inside the session directory, and of the flat fallback
+file when there is one.
 
 ```
 [2026-09-01 13:15:14] INFO  Session started
@@ -59,7 +105,8 @@ preferences are read.
 Inside the message text you will also see `[SECTION]`, `[PROGRESS]`, `[SUB-PROGRESS]`,
 `[SUCCESS]`, `[SKIPPED]`, `[COMPLETION]`, `=== <title> ===` headings, and — for output
 captured from a child script — `[OUTPUT] <scriptname>: `. Child stdout is logged at INFO,
-child stderr at WARN.
+child stderr at WARN. These same markers are what `events.jsonl` turns into its `event_type`
+and `status` fields.
 
 ### Session header and footer
 
@@ -70,12 +117,101 @@ The header is written at init and records `Version:`, `Session Start Time:`, `Pr
 The `Version:` value in the header is not the build version — see
 [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
 
-## Following a run live
+## The session directory
 
-Tail the newest log file:
+Alongside `bootstrap.log`, each run writes two machine-readable files into its session
+directory. The layout and field names match the session logs of the other managed tools in the
+same family, so one reader works across all of them.
+
+### `events.jsonl`
+
+One JSON object per line, appended as the run proceeds. There is exactly one record per
+non-blank physical line of the human log, in the same order, so the two files line up one to
+one.
+
+| Field | Value |
+|---|---|
+| `event_id` | `<session_id>-NNNNN`, a five-digit counter starting at `00001` |
+| `session_id` | the run's session id, matching the directory names |
+| `timestamp` | ISO-8601 with fractional seconds |
+| `level` | `DEBUG`, `INFO`, `WARN` or `ERROR`, the same label the human log carries |
+| `event_type` | see the table below |
+| `status` | `PROGRESS`, `SUCCESS`, `SKIPPED` or `FAILED`, where the marker implies one |
+| `message` | the line's text, with a recognised leading marker removed |
+| `error` | the same text, present only on `ERROR` lines |
+| `action`, `context` | reserved; nothing populates them, so they are absent |
+
+Fields with no value are omitted from the record rather than written as null.
+
+`event_type` comes from the leading marker on the message:
+
+| Marker in the log line | `event_type` | `status` |
+|---|---|---|
+| `[SECTION]` | `section` | none |
+| `[PROGRESS]`, `[SUB-PROGRESS]` | `progress` | `PROGRESS` |
+| `[SUCCESS]` | `item` | `SUCCESS` |
+| `[SKIPPED]` | `item` | `SKIPPED` |
+| `[COMPLETION]` | `session_end` | `SUCCESS` |
+| `[OUTPUT]` | `output` | none |
+| no marker, or one not listed | `message`, or `error` at `ERROR` level | none, or `FAILED` |
+
+A marker that is not in the table is left in the `message` text.
+
+### `session.json`
+
+The run as a whole. It is written when the run starts with `"status": "running"`, and
+rewritten when the run ends.
+
+| Field | Value |
+|---|---|
+| `session_id` | the run's session id |
+| `start_time`, `end_time` | ISO-8601 with fractional seconds; `end_time` appears only once the run ends |
+| `duration_seconds` | integer, rounded; likewise only once the run ends |
+| `run_type` | `provisioning` — the CLI does not set anything else |
+| `status` | `running`, then `completed`, or `partial_failure` if the run logged any `ERROR` line |
+| `tool_version` | the version string the logger was given |
+| `environment` | `hostname`, `os_version`, `user`, `pid`, `command_line` |
+| `summary` | `events`, `errors`, `warnings`, `packages_handled` |
+
+`summary.events`, `errors` and `warnings` are the counts of records written to
+`events.jsonl`. `packages_handled` is always an empty array — nothing populates it.
+
+A run that was killed before it finished leaves `session.json` at `"status": "running"` with
+no `end_time`, which is how you tell a truncated run from a completed one without reading the
+log.
+
+### Reading a run
+
+Find the newest run's session directory:
 
 ```
-tail -f "$(ls -t /Library/Managed\ Bootstrap/logs/*.log | head -1)"
+ls -d /Library/Managed\ Bootstrap/logs/*/*/ | sort | tail -1
+```
+
+Get the outcome of every run still on disk, one line each:
+
+```
+find /Library/Managed\ Bootstrap/logs -name session.json -exec /usr/bin/plutil -extract status raw -- {} \;
+```
+
+Pull just the failures out of a run's structured events:
+
+```
+grep '"level":"ERROR"' /Library/Managed\ Bootstrap/logs/2026-09-01/131514/events.jsonl
+```
+
+With `jq` available, the same run's item outcomes:
+
+```
+jq -r 'select(.event_type == "item") | "\(.status) \(.message)"' /Library/Managed\ Bootstrap/logs/2026-09-01/131514/events.jsonl
+```
+
+## Following a run live
+
+Tail the newest run's log:
+
+```
+tail -f "$(ls -t /Library/Managed\ Bootstrap/logs/*/*/bootstrap.log | head -1)"
 ```
 
 Everything also goes to the unified log under subsystem `com.github.bootstrapmate`, category
@@ -155,7 +291,7 @@ misconfigured endpoint — see
 
 ## What a healthy run looks like
 
-In order, in the log file:
+In order, in `bootstrap.log`:
 
 1. `=== BootstrapMate Session Started ===` and the header block.
 2. `BootstrapMate v<version> started`.
@@ -182,8 +318,11 @@ In order, in the log file:
 A quick pass for anything wrong:
 
 ```
-grep -E '\] ERROR |\] WARN ' "$(ls -t /Library/Managed\ Bootstrap/logs/*.log | head -1)"
+grep -E '\] ERROR |\] WARN ' "$(ls -t /Library/Managed\ Bootstrap/logs/*/*/bootstrap.log | head -1)"
 ```
+
+Or read the same verdict out of the run's `session.json`: `completed` means it logged no
+`ERROR` line, `partial_failure` means it logged at least one.
 
 ## See also
 

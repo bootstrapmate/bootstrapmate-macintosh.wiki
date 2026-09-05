@@ -25,6 +25,20 @@ instead:
 defaults read /Applications/Utilities/BootstrapMate.app/Contents/Info CFBundleShortVersionString
 ```
 
+## v2026.09.03.1924
+
+Tagged commit `7b431f0`, 2026-09-03.
+
+* Give each run a session directory with structured events (`7b431f0`, PR #12). Runs no longer
+  write a single flat `yyyy-MM-dd-HHmmss.log` at the logs root. Each run now owns
+  `/Library/Managed Bootstrap/logs/YYYY-MM-DD/HHMMSS/`, holding `bootstrap.log` in the same
+  line format as before, `events.jsonl` with one JSON record per log line, and `session.json`
+  with the run's outcome, duration and error counts. Retention gained a cap of the newest 100
+  session directories alongside the 30-day age sweep, and the GUI's Logs tab lists session
+  directories as well as any flat file left by the previous layout. Scripts that globbed
+  `logs/*.log` need updating to `logs/*/*/bootstrap.log`. See
+  [Logging and Reporting](Logging-and-Reporting).
+
 ## v2026.09.02.2149
 
 Tagged commit `f116e2c`, 2026-09-02.

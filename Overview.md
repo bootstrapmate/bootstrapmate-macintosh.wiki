@@ -44,7 +44,8 @@ settings and reviewing runs. It runs as the **logged-in user**, not as root, and
 installs anything itself: it asks the privileged helper to launch the CLI and it streams
 the CLI's output back into its own window, and it asks the helper to write system-level
 preferences. Its Logs tab reads `/Library/Managed Bootstrap/logs/`, the same directory the
-CLI writes.
+CLI writes: it lists one entry per session directory, showing that run's `bootstrap.log`, and
+still lists any flat per-run `.log` file left at the logs root.
 
 ## The root XPC helper
 

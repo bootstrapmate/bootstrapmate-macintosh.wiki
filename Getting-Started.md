@@ -84,7 +84,8 @@ a bad URL rather than a bad file. See
 
 ## 4. Do a dry run
 
-`--dry-run` performs no installer actions. `--no-dialog` keeps the run headless, and
+`--dry-run` suppresses downloads only; the install and script steps are still attempted, so
+expect failures for payloads it never fetched. `--no-dialog` keeps the run headless, and
 `--verbose` adds the effective configuration and the debug lines to the log and console.
 
 ```
@@ -108,15 +109,16 @@ before `installer` runs; an untrusted or unsigned package is refused unless you 
 
 ## 6. Confirm success in the log
 
-Each run writes exactly one log file, named for the time it started, into
-`/Library/Managed Bootstrap/logs/`. There is no size-based rotation; files older than 30
-days are deleted when a later run starts.
+Each run gets its own session directory under `/Library/Managed Bootstrap/logs/`, named
+`YYYY-MM-DD/HHMMSS/` for the time it started. Inside it, `bootstrap.log` is the human log and
+`events.jsonl` and `session.json` are the same run in machine-readable form. There is no
+size-based rotation; day directories older than 30 days are removed when a later run starts.
 
 ```
-ls -t "/Library/Managed Bootstrap/logs" | head -1
+ls -d /Library/Managed\ Bootstrap/logs/*/*/ | sort | tail -1
 ```
 
-Open the newest file. A successful run opens with `=== BootstrapMate Session Started ===`
+Open `bootstrap.log` in the newest one. A successful run opens with `=== BootstrapMate Session Started ===`
 and a header block (version, PID, user, machine, OS, architecture, command line), then
 `BootstrapMate v<version> started`, then the per-stage and per-item lines, and closes with
 `=== BootstrapMate Session Ended === (Duration: N.Ns)`. Lines are stamped and levelled:
@@ -129,8 +131,16 @@ and a header block (version, PID, user, machine, OS, architecture, command line)
 To see just the failures:
 
 ```
-grep -E '\] ERROR ' "/Library/Managed Bootstrap/logs/2026-09-01-131514.log"
+grep -E '\] ERROR ' "/Library/Managed Bootstrap/logs/2026-09-01/131514/bootstrap.log"
 ```
+
+Or ask the run itself how it ended:
+
+```
+/usr/bin/plutil -extract status raw -- "/Library/Managed Bootstrap/logs/2026-09-01/131514/session.json"
+```
+
+`completed` means the run logged no errors; `partial_failure` means it logged at least one.
 
 The same run is also visible in the unified log:
 

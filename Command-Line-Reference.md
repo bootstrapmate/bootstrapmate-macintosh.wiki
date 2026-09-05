@@ -23,7 +23,7 @@ packages and runs scripts as root, so it must be run as root.
 |---|---|---|---|
 | `--jsonurl <string>` | Option | none | Manifest URL to load |
 | `--headers <string>` | Option | none | `Authorization` header value for downloads |
-| `--dry-run` | Flag | `false` | Perform no installer actions |
+| `--dry-run` | Flag | `false` | Suppresses downloads only; installs and scripts still run |
 | `--follow-redirects` | Flag | `false` | Has no effect |
 | `--userscript` | Flag | `false` | Run only userland scripts, then exit |
 | `--reboot` | Flag | `false` | Reboot after a successful run |

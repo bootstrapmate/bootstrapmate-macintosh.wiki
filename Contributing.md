@@ -126,9 +126,10 @@ report has:
 
 * **The macOS version and architecture** of the affected Mac, and whether the run happened
   during Setup Assistant, after login, or was started by hand.
-* **The relevant part of the run log** from `/Library/Managed Bootstrap/logs/`. One file is
-  written per run; take the one matching the failed run, and include the whole section around
-  the failure rather than a single line — the line before an error usually says which item was
+* **The relevant part of the run log** from the failed run's session directory,
+  `/Library/Managed Bootstrap/logs/YYYY-MM-DD/HHMMSS/bootstrap.log`. Attach that run's
+  `session.json` too — it is small and gives the outcome, duration and error count at a
+  glance. Include the whole section around the failure rather than a single line — the line before an error usually says which item was
   being processed. [Logging and Reporting](Logging-and-Reporting) explains the format and which
   greps answer which question.
 * **`/Library/Managed Bootstrap/status.json`**, which records the stage, exit code and last

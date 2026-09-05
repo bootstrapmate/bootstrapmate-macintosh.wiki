@@ -58,7 +58,7 @@ defaults read /Library/Managed\ Preferences/com.github.bootstrapmate
 | `silentMode` | Bool | No | `false` | Suppress console output |
 | `verboseMode` | Bool | No | `false` | Verbose logging |
 | `reboot` | Bool | No | `false` | Reboot after a successful run |
-| `dryRun` | Bool | No | `false` | Download nothing, install nothing |
+| `dryRun` | Bool | No | `false` | Suppresses downloads only; installs and scripts still run |
 | `userscriptOnly` | Bool | No | `false` | Run only userland scripts |
 | `reportingUrl` | String | No | none | Endpoint to POST the run summary to |
 | `reportingHeader` | String | No | none | `Authorization` header for the reporting POST |

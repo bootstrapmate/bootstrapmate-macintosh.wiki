@@ -12,7 +12,8 @@ After a run, the device has:
   script that writes `/Library/Preferences/ManagedInstalls.plist` with `SoftwareRepoURL` and
   `ClientIdentifier`.
 * `/Applications/Utilities/BootstrapMate.app`, still installed.
-* `/Library/Managed Bootstrap/logs/<yyyy-MM-dd-HHmmss>.log` for the run, plus
+* `/Library/Managed Bootstrap/logs/<yyyy-MM-dd>/<HHmmss>/` for the run, holding
+  `bootstrap.log`, `events.jsonl` and `session.json`, plus
   `/Library/Managed Bootstrap/status.json` and
   `/Library/Preferences/com.github.bootstrapmate.plist`.
 * **No LaunchDaemon.** `/Library/LaunchDaemons/com.github.bootstrapmate.plist` is deleted and
@@ -106,7 +107,7 @@ ls /Library/Managed\ Installs/manifests
 Check what BootstrapMate itself thought happened, in the run log:
 
 ```
-grep '\[OUTPUT\]' /Library/Managed\ Bootstrap/logs/*.log
+grep '\[OUTPUT\]' /Library/Managed\ Bootstrap/logs/*/*/bootstrap.log
 ```
 
 The `[OUTPUT] <scriptname>:` lines are your configure script's own stdout and stderr, captured

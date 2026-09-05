@@ -21,8 +21,10 @@ given.
 
 The CLI creates `/Library/Managed Bootstrap/logs` if it is missing. If that fails it
 writes one line to stderr and carries on with no log file — there is no fallback log
-location. It then opens a new log file named for the current time, deletes any `.log` in
-that directory older than 30 days, installs a SIGTERM handler (which kills SwiftDialog and
+location. It then applies retention — removing day directories older than 30 days, capping
+the surviving session directories at the newest 100, and deleting any loose `.log` at the logs
+root older than 30 days — creates this run's session directory `YYYY-MM-DD/HHMMSS/` and opens
+`bootstrap.log` and `events.jsonl` inside it, installs a SIGTERM handler (which kills SwiftDialog and
 exits 1, the path the GUI's Stop button uses), and logs the session header and the full
 command line.
 

@@ -7,16 +7,26 @@ spend an afternoon proving one of them to yourself.
 Before anything else, know where the evidence is:
 
 ```
-/Library/Managed Bootstrap/logs/          one .log per run, 30-day retention
-/Library/Managed Bootstrap/status.json    per-phase stage, exitCode, lastError
+/Library/Managed Bootstrap/logs/YYYY-MM-DD/HHMMSS/bootstrap.log
+/Library/Managed Bootstrap/logs/YYYY-MM-DD/HHMMSS/events.jsonl
+/Library/Managed Bootstrap/logs/YYYY-MM-DD/HHMMSS/session.json
+/Library/Managed Bootstrap/status.json
 /Library/Preferences/com.github.bootstrapmate.plist
-/tmp/bootstrapmate-postinstall.log        package install and launchd load evidence
-/var/tmp/dialog.log                       SwiftDialog command stream
+/tmp/bootstrapmate-postinstall.log
+/var/tmp/dialog.log
 ```
+
+One session directory per run, 30-day retention on day directories and a cap of the newest
+100 session directories. `bootstrap.log` is the human log, `events.jsonl` the same records as
+JSON, and `session.json` the run's outcome, duration and error count — read that first to see
+whether the run finished. `status.json` carries per-phase stage, exit code and last error;
+`/tmp/bootstrapmate-postinstall.log` has the package install and launchd load evidence; and
+`/var/tmp/dialog.log` is the SwiftDialog command stream. [Logging and
+Reporting](Logging-and-Reporting) describes all three run files.
 
 ## Symptoms
 
-**Nothing ran at all — no log directory, no log file, no dialog.**
+**Nothing ran at all — no log directory, no session directory, no dialog.**
 
 Either the package never installed, or the daemon never loaded, or a run already completed and
 tore the daemon down.
@@ -37,9 +47,11 @@ completed run** — the daemon is one-shot and deletes itself. It is not evidenc
 Reinstall the package to run again, or invoke the CLI directly. See
 [Deployment](Deployment).
 
-If the log directory itself could not be created, the CLI writes
+If the logs root itself could not be created, the CLI writes
 `bootstrapmate: failed to create log directory <dir>: <err>` to stderr and carries on with no
-log file. There is no fallback location, so on that path stderr is all you get.
+log file. There is no fallback location outside the logs root, so on that path stderr is all
+you get. A run that reached the logs root but could not create its session directory leaves a
+flat `yyyy-MM-dd-HHmmss.log` at the root instead, with no `events.jsonl` or `session.json`.
 
 **The run started but no packages installed.**
 
@@ -182,7 +194,7 @@ while the item reports success.
 `/Library/Preferences/com.github.bootstrapmate.plist` is overwritten with only
 `LastRunVersion`, `LastUpdated` and `Architecture`. Consequence: per-phase `Stage`,
 `ExitCode` and `LastError` are unavailable after a success — you have `status.json` and the
-log file instead. A **failed** run leaves the full per-phase detail in place.
+run's session directory instead. A **failed** run leaves the full per-phase detail in place.
 
 **A successful run reports empty `phases`.** The plist overwrite above happens before the
 reporting POST, and the report reads its phase data from the plist. Consequence: your

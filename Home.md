@@ -45,8 +45,9 @@ identical.
 ## Getting help
 
 Bug reports, questions and feature requests go to GitHub Issues on this repository. When
-you file one, include the session log from `/Library/Managed Bootstrap/logs/` and the
-contents of `/Library/Managed Bootstrap/status.json`; almost every question about a run
+you file one, include the run's session directory from `/Library/Managed Bootstrap/logs/`
+— `bootstrap.log` at minimum, and `session.json` if you have it — and the contents of
+`/Library/Managed Bootstrap/status.json`; almost every question about a run
 is answered by those two files.
 
 ## See also
