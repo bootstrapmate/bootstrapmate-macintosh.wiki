@@ -7,17 +7,24 @@ run the bootstrap again.
 ## The installer package
 
 BootstrapMate ships as a single flat installer package with the identifier
-`com.github.bootstrapmate`, named `BootstrapMate-<version>.pkg`. Its payload is one
+`com.github.bootstrapmate`, named `BootstrapMate-<version>.pkg`. Its payload is the bootstrap
+LaunchDaemon plist, a placeholder that creates `/usr/local/bootstrapmate`, and one
 non-relocatable app bundle:
 
 ```
-/Applications/Utilities/BootstrapMate.app
+/Applications/Utilities/Managed Bootstrap Install.app
 ```
 
 Inside that bundle are the three executables. `Contents/MacOS/managedbootstrapinstall` is the
 command-line tool that does all the provisioning work; `Contents/MacOS/BootstrapMateGUI` is
-the SwiftUI app; `Contents/MacOS/BootstrapMateHelper` is the privileged XPC helper used only
-by the GUI.
+the settings app and the bundle's main executable; `Contents/MacOS/BootstrapMateHelper` is the
+privileged XPC helper used only by the app. The helper's launchd plist travels inside the bundle
+at `Contents/Library/LaunchDaemons/com.github.bootstrapmate.helper.plist`.
+
+The package requires macOS 14 or later. Its preinstall script compares the running macOS major
+version against 14 and fails the install on an older Mac, with
+`BootstrapMate requires macOS 14 or later; this Mac runs <version>.`, rather than leaving a daemon
+there that cannot launch.
 
 The package built by this repository's public release workflow is **unsigned and
 un-notarized**. Sign, notarize and staple it in your own pipeline before deploying it — see
@@ -27,21 +34,29 @@ un-notarized**. Sign, notarize and staple it in your own pipeline before deployi
 
 The package's postinstall script runs as root and, in order:
 
-1. Creates `/Library/Managed Bootstrap/logs` and `/Library/Managed Bootstrap/cache`, mode
-   `755`. It does this before the daemon can start, so the first run always has somewhere to
-   log.
-2. Creates the symlink `/usr/local/bootstrapmate/managedbootstrapinstall` pointing at the CLI
-   inside the app bundle, and removes the legacy `installapplications` symlink from earlier
-   versions.
-3. Sets `/Library/LaunchDaemons/com.github.bootstrapmate.plist` to `644 root:wheel`, runs
-   `launchctl bootout system/com.github.bootstrapmate` to clear any job already loaded under
-   that label, then `launchctl load -w` on the plist. The bootout matters on upgrade: `load`
-   no-ops when the label is already loaded, which would leave launchd pointing at the previous
+1. Creates `/Library/Managed Bootstrap/logs` and `/Library/Managed Bootstrap/cache`, makes the
+   whole `/Library/Managed Bootstrap` tree `root:wheel` with group and other write removed, and
+   sets the three directories to `755`. It does this before the daemon can start, so the first
+   run always has somewhere to log, and anything an earlier build left there becomes root-only.
+2. Creates two symlinks to the CLI inside the app bundle —
+   `/usr/local/bootstrapmate/managedbootstrapinstall` and `/usr/local/bin/managedbootstrapinstall`
+   — removes the legacy `installapplications` symlink from earlier versions, and logs the
+   version the CLI reports.
+3. Sets `/Library/LaunchDaemons/com.github.bootstrapmate.plist` to `644 root:wheel`. If a
+   BootstrapMate run is in progress, it leaves that run alone and does not reload the daemon:
+   the running job finishes on the binary it started with and removes its own daemon, and the
+   next policy run loads the new one. Otherwise it runs
+   `launchctl bootout system/com.github.bootstrapmate` to clear any idle job loaded under that
+   label, then `launchctl load -w` on the plist. The bootout matters on upgrade: `load` no-ops
+   when the label is already loaded, which would leave launchd pointing at the previous
    executable path.
 4. Copies the helper's plist out of the bundle to
    `/Library/LaunchDaemons/com.github.bootstrapmate.helper.plist`, rewrites its
-   `BundleProgram` key into an absolute `ProgramArguments` entry, and runs
-   `launchctl bootstrap system` on it.
+   `BundleProgram` key into an absolute `ProgramArguments` entry, boots out any loaded helper and
+   runs `launchctl bootstrap system` on it.
+5. Removes `/Applications/Utilities/BootstrapMate.app`, the bundle name builds before the rename
+   used, if it is present. This happens last, once the new CLI is in place and both daemons have
+   been reloaded from the new bundle, so a Mac never has two apps or none.
 
 Everything the script does is appended to `/tmp/bootstrapmate-postinstall.log`. That file is
 the first place to look when a package installed but nothing happened.
@@ -54,19 +69,20 @@ The bootstrap run is driven by one daemon:
 |---|---|
 | Label | `com.github.bootstrapmate` |
 | Plist | `/Library/LaunchDaemons/com.github.bootstrapmate.plist` |
-| Program | `/Applications/Utilities/BootstrapMate.app/Contents/MacOS/managedbootstrapinstall` |
+| Program | `/Applications/Utilities/Managed Bootstrap Install.app/Contents/MacOS/managedbootstrapinstall` |
 | Keys | `RunAtLoad` true, `AbandonProcessGroup` true |
 
 `ProgramArguments` carries the executable path and **nothing else**. There is no `KeepAlive`,
-and no `StandardOutPath` or `StandardErrorPath` — all output goes to the tool's own log
-directory.
+no schedule, and no `StandardOutPath` or `StandardErrorPath` — all output goes to the tool's own
+log directory.
 
 `AbandonProcessGroup` is what lets `donotwait` items keep running after the daemon boots
 itself out at the end of the run.
 
-The daemon is **one-shot**. At the end of every run, successful or not, BootstrapMate deletes
-its own plist and runs `launchctl bootout system/com.github.bootstrapmate`. An absent plist on
-a provisioned Mac is the normal, expected state — not evidence of a failed install.
+The daemon is **one-shot**. At the end of every run except a dry run — successful, failed,
+skipped or throttled — BootstrapMate deletes its own plist and runs
+`launchctl bootout system/com.github.bootstrapmate`. An absent plist on a provisioned Mac is the
+normal, expected state — not evidence of a failed install.
 
 ## MDM delivery
 
@@ -81,19 +97,21 @@ need two things assigned to the device at Automated Device Enrollment:
   is how the run learns what to install.
 
 Because the daemon passes no arguments, **the manifest URL for a daemon-driven run must come
-from the profile.** Set `url` (aliases `jsonUrl`, `jsonurl`, `JsonUrl`, `ConfigURL`,
-`ManifestURL`) in a `com.apple.configuration.plist` payload scoped to the system, with
-`PreferenceDomain` set to `com.github.bootstrapmate`. If the manifest is behind an
-authenticated endpoint, add `headers` in the same payload. See
-[Preferences](Preferences) for the full key list and
+from the profile.** Set `url` (aliases `jsonurl`, `JsonUrl`, `ConfigURL`, `ManifestURL`) in a
+`com.apple.configuration.plist` payload scoped to the system, with `PreferenceDomain` set to
+`com.github.bootstrapmate`. If the manifest is behind an authenticated endpoint, add `headers`
+in the same payload. See [Preferences](Preferences) for the full key list and
 [Serving Manifests and Packages](Serving-Manifests-and-Packages) for hosting.
 
 If the profile has not landed by the time the daemon starts, BootstrapMate waits for it: with
-no `--jsonurl` and no usable configuration it re-reads managed preferences once a second for
-up to 300 seconds before logging `Management configuration not received within 300s` and
-continuing. If no manifest URL has arrived by then the run exits 1.
+no `--jsonurl` and no manifest URL it rereads managed preferences once a second for up to 300
+seconds before logging `Management configuration not received within 300s` and continuing. If
+no manifest URL has arrived by then the run exits 1.
 
-## Re-running on a provisioned Mac
+Scripts and MDM extension attributes should call the CLI at `/usr/local/bin/managedbootstrapinstall`.
+`managedbootstrapinstall --last-run` is a ready-made one-line result for an MDM custom attribute.
+
+## Re-running and repeating
 
 The daemon removes itself after a run, so rebooting alone will not repeat the bootstrap. Pick
 one of these.
@@ -105,33 +123,34 @@ fresh run:
 sudo installer -pkg BootstrapMate-<version>.pkg -target /
 ```
 
-Or restore the plist yourself from a copy and load it:
-
-```
-sudo launchctl load -w /Library/LaunchDaemons/com.github.bootstrapmate.plist
-```
-
 Or invoke the CLI directly, which is the better option when you are testing a manifest. This
-bypasses the profile entirely:
+bypasses the profile's manifest URL:
 
 ```
-sudo /usr/local/bootstrapmate/managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.yaml --verbose
+sudo managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.yaml --verbose
 ```
 
-Add `--dry-run --no-dialog` to walk the manifest without installing anything. Every flag is
-listed in [Command Line Reference](Command-Line-Reference).
+Add `--dry-run --no-dialog` to download and verify the manifest's items without installing
+anything. Every flag is listed in [Command Line Reference](Command-Line-Reference).
 
-Note that a run invoked this way still performs the one-shot cleanup at the end, so it will
-delete the LaunchDaemon plist if one is present.
+A run invoked by hand still performs the one-shot cleanup at the end, so it deletes the
+LaunchDaemon plist if one is present. Only one run happens at a time; a second invocation while
+one is going exits 0 at once.
 
-Two mechanisms make a re-run cheaper rather than repeating work: a payload whose SHA-256
-already matches is not downloaded again, and a package whose `packageid` and `version` are
-both set and already satisfied by a pkgutil receipt is not reinstalled.
+To keep in-use Macs on the published tooling, schedule a run from your MDM and have the
+preflight return 2 for those Macs. The baseline throttle keeps a generous schedule from
+repeating downloads; see [Baseline Mode](Baseline-Mode).
+
+What makes a re-run cheaper rather than repeating work: a payload whose SHA-256 already matches
+a root-owned file at `file` is not downloaded again, a package whose `packageid` and `version`
+are both set and already satisfied by a pkgutil receipt is not reinstalled, and in a baseline
+run a package in the install ledger is skipped.
 
 ## See also
 
 * [Setup Assistant and MDM Bootstrap](Setup-Assistant-and-MDM-Bootstrap)
 * [Preferences](Preferences)
+* [Baseline Mode](Baseline-Mode)
 * [Command Line Reference](Command-Line-Reference)
 * [Handoff to Munki](Handoff-to-Munki)
 * [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas)

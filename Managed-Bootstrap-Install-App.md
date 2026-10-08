@@ -1,0 +1,106 @@
+# Managed Bootstrap Install App
+
+The package installs a settings app, **Managed Bootstrap Install**, at
+`/Applications/Utilities/Managed Bootstrap Install.app`. It edits BootstrapMate's machine-level
+preferences, starts a run and streams its output, and shows past runs. This page covers what each
+tab does, how it gets root without running as root, and why it may report the helper as
+unavailable. The app is optional: enrollment runs come from the LaunchDaemon and never touch it.
+
+## How it is put together
+
+The app runs as the logged-in user. Everything that needs root goes through the privileged
+helper, `BootstrapMateHelper`, a LaunchDaemon (`com.github.bootstrapmate.helper`) that the package
+postinstall loads and that exposes the Mach service `com.github.bootstrapmate.helper`. The app
+asks the helper to do exactly two kinds of thing:
+
+* **Run or stop the CLI.** The helper launches `managedbootstrapinstall` from the same bundle with
+  the arguments the app sends, streams each output line back, and reports the exit code. Stop sends
+  the CLI SIGTERM, which closes SwiftDialog and records the run as `interrupted`.
+* **Write or remove a preference** in the `com.github.bootstrapmate` domain, at machine level
+  (`/Library/Preferences`), which is where the CLI reads it.
+
+The helper accepts a connection only from a client signed by its own Apple Team ID, and the system
+rechecks that on every message. An unsigned or ad-hoc signed bundle has no Team ID, so its helper
+refuses every connection. Because of that, standard users can use the app's Run tab on a signed
+build without being administrators, and nothing else on the Mac can drive the helper.
+
+The window opens at 850 × 748 and has three tabs.
+
+## Prefs
+
+The Prefs tab shows the app's name and description, then four groups of settings:
+
+| Group | Settings | Preference key |
+|---|---|---|
+| Connection | Manifest URL, Authorization header, Follow HTTP redirects | `url`, `headers`, `followRedirects` |
+| Behavior | Reboot after completion, Suppress console output, Enable verbose logging, Download and verify only, Only run userland scripts | `reboot`, `silentMode`, `verboseMode`, `dryRun`, `userscriptOnly` |
+| Dialog | Show SwiftDialog UI during run, title, message, icon, Blur screen behind dialog | `enableDialog`, `dialogTitle`, `dialogMessage`, `dialogIcon`, `blurScreen` |
+| Advanced | Keep downloaded payloads after a successful run, network timeout in seconds | `retainCache`, `networkTimeout` |
+
+Changes save automatically about three quarters of a second after you stop typing, and a Saved
+label confirms the write. Saving is paused while a run is going. The Authorization header is
+saved only when a new value is entered, so an existing header is never shown or cleared by
+accident.
+
+A **Manifest Preview** button fetches the manifest URL, with the header, and shows the document.
+
+A field whose key a configuration profile forces — under any of the key's accepted spellings — is
+disabled and shows a **Managed** label with a lock. The app does not try to save it, and the helper
+refuses the write if asked. Keys set locally, for example by an earlier save from this app, stay
+editable.
+
+The helper writes only these fifteen keys, each only with its expected type. Any other key, a
+wrong type, another domain or a profile-forced key is refused, and the helper logs the refusal
+with `NSLog`.
+
+Remember that the five Behavior toggles are overridden by the CLI on daemon-driven runs; they take
+effect only for runs started from this app, which passes the matching flags. See
+[Preferences](Preferences).
+
+## Run
+
+The Run tab has a **Run Managed Bootstrap Install** button, **Stop**, **Clear**, and a **Debug**
+toggle that shows or hides debug lines in the console view. A run started here always carries
+`--verbose`, plus flags built from the current Prefs: `--jsonurl`, `--headers`,
+`--no-follow-redirects`, `--dry-run`, `--reboot`, `--silent`, `--no-dialog`, and `--dialog-title`,
+`--dialog-message` or `--network-timeout` when those differ from their defaults. The output streams
+into the console view as it happens, and the tab ends on Completed or `Failed (exit <code>)`.
+
+The Run button is disabled, and the tab shows **Helper not available**, while the helper is not
+reachable. A run started here obeys the same single-run lock as any other: if a run is already
+going, the CLI exits at once.
+
+## Logs
+
+The Logs tab lists runs from `/Library/Managed Bootstrap/logs`, newest first: one entry per
+session directory, showing that run's `bootstrap.log`, plus any flat per-run `.log` file at the
+logs root. A filter box narrows the lines shown and a refresh button rereads the directory. With no
+runs yet, the tab says so and names the logs directory. See
+[Logging and Reporting](Logging-and-Reporting).
+
+## Helper not available
+
+When the app cannot reach the helper, check these in order:
+
+1. The bundle is signed with a Developer ID. The package from this repository's releases is
+   unsigned, and its helper refuses every connection until the bundle is signed — see
+   [Building and Signing](Building-and-Signing).
+2. The helper is loaded:
+
+```
+launchctl print system/com.github.bootstrapmate.helper
+```
+
+3. The helper logs each connection it accepts or rejects, with the reason, to the unified log:
+
+```
+log show --predicate 'subsystem == "com.github.bootstrapmate.helper"' --last 1h
+```
+
+## See also
+
+* [Overview](Overview)
+* [Preferences](Preferences)
+* [Command Line Reference](Command-Line-Reference)
+* [Security and Package Verification](Security-and-Package-Verification)
+* [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas)

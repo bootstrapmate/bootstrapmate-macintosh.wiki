@@ -3,9 +3,16 @@
 BootstrapMate is a bootstrapping tool for Mac device provisioning that downloads and
 installs packages during Remote Management enrollment in Setup Assistant or after user
 login. It reads one document — the manifest — from an HTTPS URL, and runs the items in
-that manifest in three fixed stages: `preflight`, `setupassistant`, `userland`. It is a
-one-shot provisioning tool, not an ongoing configuration manager: its job is to get the
-first layer of software onto a new Mac and then hand the machine over to Munki.
+that manifest in three fixed stages: `preflight`, `setupassistant`, `userland`. Its main
+job is to get the first layer of software onto a new Mac and then hand the machine over to
+Munki. A second mode, baseline, lets the same manifest bring the tooling on an
+already-provisioned Mac back to the published versions without provisioning it again.
+
+The package installs as `/Applications/Utilities/Managed Bootstrap Install.app`. The
+command-line tool inside it is `managedbootstrapinstall`, linked onto `PATH` at
+`/usr/local/bin/managedbootstrapinstall`. The project, the LaunchDaemon label
+`com.github.bootstrapmate`, the preference domain and the package identifier all keep the
+BootstrapMate name.
 
 ## Who this is for
 
@@ -25,9 +32,10 @@ Read these in order the first time:
   context of each step.
 * [Manifest Reference](Manifest-Reference) — every manifest key, its type, and its
   default.
+* [Baseline Mode](Baseline-Mode) — how one manifest serves both new and in-use Macs.
 * [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas) — read this before you
-  deploy to a fleet, not after. Several documented-looking settings do nothing, and the
-  reasons are all in there.
+  deploy to a fleet, not after. A few documented-looking settings are overridden in ways
+  that are easy to miss, and the reasons are all in there.
 
 If you are arriving from Munki or from InstallApplications, start at the
 [Glossary](Glossary) instead: BootstrapMate's "manifest" and "preflight" do not mean
@@ -45,10 +53,10 @@ identical.
 ## Getting help
 
 Bug reports, questions and feature requests go to GitHub Issues on this repository. When
-you file one, include the run's session directory from `/Library/Managed Bootstrap/logs/`
-— `bootstrap.log` at minimum, and `session.json` if you have it — and the contents of
-`/Library/Managed Bootstrap/status.json`; almost every question about a run
-is answered by those two files.
+you file one, include the output of `managedbootstrapinstall --last-run`, the run's session
+directory from `/Library/Managed Bootstrap/logs/` — `bootstrap.log` at minimum, and
+`session.json` if you have it — and the contents of `/Library/Managed Bootstrap/status.json`.
+Almost every question about a run is answered by those files.
 
 ## See also
 

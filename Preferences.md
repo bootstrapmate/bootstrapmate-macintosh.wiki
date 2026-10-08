@@ -2,9 +2,9 @@
 
 BootstrapMate reads its configuration from a single managed-preferences domain,
 `com.github.bootstrapmate`, normally delivered as a configuration profile. This page lists
-every key the tool reads, what it does, and which keys are read but never acted on. Use it
-when you are writing the profile that drives a provisioning run, or when a profile setting
-appears to have been ignored.
+every key the tool reads, what it does, and the cases where the command line overrides a
+profile value without being asked to. Use it when you are writing the profile that drives a
+provisioning run, or when a profile setting appears to have been ignored.
 
 ## Precedence
 
@@ -14,22 +14,26 @@ Configuration is resolved in this order, highest first:
 2. **Managed preferences** in the `com.github.bootstrapmate` domain.
 3. **Built-in defaults** — the values in the Default column below.
 
-There is one important qualification. String options are only overridden by the command line
-when the flag was actually supplied, but the six boolean options `followRedirects`, `dryRun`,
-`reboot`, `userscriptOnly`, `silentMode` and `verboseMode` are written from the command line on
-every run, including when the corresponding flag is absent and therefore `false`. A profile
-that sets one of those keys to `true` is overwritten by the command line's `false` before the
-run begins. `verifyPackageSignatures` and `allowUnsigned` are the exceptions: the CLI only
-overrides them when `--no-verify-signature` or `--allow-unsigned` is passed, so profile values
-for those two survive.
+String and integer options are overridden by the command line only when the flag was actually
+supplied. So are `followRedirects` (from `--follow-redirects` / `--no-follow-redirects`),
+`verifyPackageSignatures` (from `--no-verify-signature`) and `allowUnsigned` (from
+`--allow-unsigned`).
 
-Per-item manifest fields override the global configuration for `expectedTeamID` and
-`allowUnsigned` only. See [Manifest Reference](Manifest-Reference).
+The five boolean keys `dryRun`, `reboot`, `userscriptOnly`, `silentMode` and `verboseMode` are
+different: the CLI writes its own value for each of them on every run, including when the flag
+is absent and therefore `false`. A profile that sets one of them to `true` is overwritten before
+the run begins, so on the LaunchDaemon-driven run, which passes no flags, these five keys have no
+effect. Use the CLI flags instead. The settings app passes the matching flags on every run it
+starts, so its own toggles do take effect for those runs.
+
+Per-item manifest fields override the global configuration for `followRedirects`,
+`expectedTeamID` and `allowUnsigned`. See [Manifest Reference](Manifest-Reference).
 
 ## Where preferences are read from
 
-The domain is read with `CFPreferencesCopyAppValue`, and these plists are read directly as a
-fallback:
+The domain is read with `CFPreferencesCopyAppValue`, which sees profile-delivered values and
+anything written to `/Library/Preferences/com.github.bootstrapmate.plist`. These plists are also
+read directly as a fallback:
 
 ```
 /Library/Managed Preferences/com.github.bootstrapmate.plist
@@ -42,7 +46,7 @@ The direct-plist fallback reads only `url`/`jsonurl`/`JsonUrl`, `headers`/`Heade
 There is no configuration file and no environment variable that BootstrapMate reads at
 runtime.
 
-To confirm what a Mac has actually received:
+To confirm what a Mac has actually received from a profile:
 
 ```
 defaults read /Library/Managed\ Preferences/com.github.bootstrapmate
@@ -50,30 +54,31 @@ defaults read /Library/Managed\ Preferences/com.github.bootstrapmate
 
 ## Key summary
 
-| Key | Type | Required | Default | Summary |
-|---|---|---|---|---|
-| `url` | String | Yes, unless `--jsonurl` is passed | none | Manifest URL |
-| `headers` | String | No | none | Value sent as the `Authorization` header on downloads |
-| `followRedirects` | Bool | No | `false` | Read, but has no effect |
-| `silentMode` | Bool | No | `false` | Suppress console output |
-| `verboseMode` | Bool | No | `false` | Verbose logging |
-| `reboot` | Bool | No | `false` | Reboot after a successful run |
-| `dryRun` | Bool | No | `false` | Suppresses downloads only; installs and scripts still run |
-| `userscriptOnly` | Bool | No | `false` | Run only userland scripts |
-| `reportingUrl` | String | No | none | Endpoint to POST the run summary to |
-| `reportingHeader` | String | No | none | `Authorization` header for the reporting POST |
-| `verifyPackageSignatures` | Bool | No | `true` | Verify installer package signatures |
-| `expectedTeamID` | String | No | none | Require packages signed by this Apple Team ID |
-| `allowUnsigned` | Bool | No | `false` | Permit untrusted or unsigned packages |
-| `enableDialog` | Bool | No | `true` | Read, but has no effect |
-| `dialogTitle` | String | No | `Setting up your Mac` | Read, but has no effect |
-| `dialogMessage` | String | No | `Please wait while we configure your device...` | Read, but has no effect |
-| `dialogIcon` | String | No | none | Read, but has no effect |
-| `blurScreen` | Bool | No | `false` | Read, but has no effect |
-| `networkTimeout` | Int | No | `120` | Read, but has no effect |
-| `installPath` | String | No | `/Library/Application Support/BootstrapMate` | Read, but has no effect |
-| `daemonIdentifier` | String | No | `com.github.bootstrapmate` | Read, but has no effect |
-| `agentIdentifier` | String | No | `com.github.bootstrapmate` | Read, but has no effect |
+| Key | Type | Default | Summary |
+|---|---|---|---|
+| `url` | String | none | Manifest URL; required unless `--jsonurl` is passed |
+| `headers` | String | none | `Authorization` header value sent on downloads |
+| `followRedirects` | Bool | `true` | Follow HTTP redirects |
+| `networkTimeout` | Int | `120` | Seconds to wait for a network connection |
+| `enableDialog` | Bool | `true` | Show the SwiftDialog window on a provisioning run |
+| `dialogTitle` | String | `Setting up your Mac` | Dialog title |
+| `dialogMessage` | String | `Please wait while we configure your device...` | Dialog message |
+| `dialogIcon` | String | `SF=gearshape.2.fill` | Dialog icon |
+| `blurScreen` | Bool | `false` | Blur the screen behind the dialog |
+| `retainCache` | Bool | `true` | Keep downloaded payloads after a successful run |
+| `userlandLoginTimeout` | Int | `3600` | Seconds to wait for a user before skipping userland |
+| `baselineMinIntervalHours` | Int | `144` | Minimum hours between baseline runs |
+| `forceRunFile` | String | `/Library/Managed Bootstrap/.bootstrapmate-force-run` | A file that exempts the next baseline from the throttle |
+| `reportingUrl` | String | none | Endpoint to POST the run summary to |
+| `reportingHeader` | String | none | `Authorization` header for the reporting POST |
+| `verifyPackageSignatures` | Bool | `true` | Verify installer package signatures |
+| `expectedTeamID` | String | none | Require packages signed by this Apple Team ID |
+| `allowUnsigned` | Bool | `false` | Permit untrusted or unsigned packages |
+| `reboot` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
+| `dryRun` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
+| `userscriptOnly` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
+| `silentMode` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
+| `verboseMode` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
 
 Many keys accept more than one spelling. The alternatives are listed under each key; the first
 spelling found wins, in the order given.
@@ -105,59 +110,101 @@ regardless of which host the payload URL points at. See
 ### `followRedirects`
 
 * **Type**: Bool
-* **Default**: `false`
+* **Default**: `true`
 * **Also accepted**: `FollowRedirects`
 
-**This key has no effect.** The value is read and passed through the download API, but no
-redirect-controlling delegate is installed, so `URLSession` follows redirects either way.
-See [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
+Whether HTTP redirects are followed for the manifest and for every item. Set `false` to refuse
+them: a redirected download then fails with the 3xx status and the address it pointed to,
+instead of fetching from wherever the redirect leads. An item's own `followRedirects` field
+overrides this for that item, and `--follow-redirects` / `--no-follow-redirects` override it for
+the run.
 
-### `silentMode`
+### `networkTimeout`
+
+* **Type**: Int
+* **Default**: `120`
+
+Seconds to wait for a satisfied network path before the run starts. On timeout BootstrapMate
+does one DNS lookup as a last check and continues regardless. `--network-timeout` overrides it.
+
+### `enableDialog`
+
+* **Type**: Bool
+* **Default**: `true`
+
+Shows the SwiftDialog progress window during a provisioning run, when SwiftDialog is installed
+at `/usr/local/bin/dialog`. `--no-dialog` and `--silent` turn the window off whatever this key
+says. Skip and baseline runs never show a window.
+
+### `dialogTitle`
+
+* **Type**: String
+* **Default**: `Setting up your Mac`
+* **Also accepted**: `DialogTitle`
+
+The window's title. `--dialog-title` overrides it.
+
+### `dialogMessage`
+
+* **Type**: String
+* **Default**: `Please wait while we configure your device...`
+* **Also accepted**: `DialogMessage`
+
+The message under the title. `--dialog-message` overrides it.
+
+### `dialogIcon`
+
+* **Type**: String
+* **Default**: `SF=gearshape.2.fill`
+
+The window's icon: a file path, or a SwiftDialog `SF=` symbol name.
+
+### `blurScreen`
 
 * **Type**: Bool
 * **Default**: `false`
-* **Also accepted**: `SilentMode`, `silent`
 
-Suppresses console output. The logger is initialised from the `--silent` flag before managed
-preferences are applied, so setting this key by profile does not change what appears on the
-console. It is also one of the boolean keys the command line overwrites on every run; see
-Precedence above.
+Blurs the screen behind the window (SwiftDialog's `--blurscreen`).
 
-### `verboseMode`
+### `retainCache`
 
 * **Type**: Bool
-* **Default**: `false`
-* **Also accepted**: `VerboseMode`, `verbose`
+* **Default**: `true`
+* **Also accepted**: `RetainCache`
 
-Enables verbose logging. The same two caveats as `silentMode` apply: the logger is already
-initialised from `--verbose` by the time this value is read, and the command line overwrites
-the key on every run. Use `--verbose` when you want verbose output.
+Keeps downloaded payloads in `/Library/Managed Bootstrap/cache` after a successful run, so a later
+run finds an unchanged file already present and does not download it again. Set `false` and a
+successful run empties that directory. Payloads whose `file` points somewhere else are never
+removed. A failed run leaves the cache alone either way.
 
-### `reboot`
+### `userlandLoginTimeout`
 
-* **Type**: Bool
-* **Default**: `false`
-* **Also accepted**: `Reboot`
+* **Type**: Int
+* **Default**: `3600`
+* **Also accepted**: `UserlandLoginTimeout`
 
-Reboots the Mac five seconds after the run, and only when the run succeeded. This is one of
-the boolean keys the command line overwrites on every run; see Precedence above.
+Seconds the `userland` stage waits for a real console user to log in. When it expires the stage
+is recorded as skipped, every userland item is recorded as skipped, and the run ends unsuccessful
+but still reports and cleans up. `0` or a negative value waits forever.
 
-### `dryRun`
+### `baselineMinIntervalHours`
 
-* **Type**: Bool
-* **Default**: `false`
+* **Type**: Int
+* **Default**: `144` (six days)
 
-Downloads nothing and installs nothing; each item is logged as
-`[Dry Run] Would download <name>.` This is one of the boolean keys the command line overwrites
-on every run; see Precedence above.
+The minimum gap between baseline runs. The throttle applies only after the preflight has chosen
+baseline mode; a provisioning run is never throttled. `0` or a negative value turns the throttle
+off. See [Baseline Mode](Baseline-Mode).
 
-### `userscriptOnly`
+### `forceRunFile`
 
-* **Type**: Bool
-* **Default**: `false`
+* **Type**: String
+* **Default**: `/Library/Managed Bootstrap/.bootstrapmate-force-run`
 
-Runs only the `userscript` items in the `userland` stage, then exits 0. This is one of the
-boolean keys the command line overwrites on every run; see Precedence above.
+A file whose presence exempts the next baseline from the throttle. Point it at the file your
+preflight script checks for a forced run. It counts only when it is owned by root and sits in a
+directory only root can write; any other file at that path is ignored and logged. BootstrapMate
+only checks for the file — your preflight is what removes it.
 
 ### `reportingUrl`
 
@@ -165,8 +212,8 @@ boolean keys the command line overwrites on every run; see Precedence above.
 * **Default**: none
 * **Also accepted**: `ReportingUrl`, `ReportURL`, `reportingURL`
 
-When set, BootstrapMate POSTs a JSON run summary to this URL once, at the end of the run. A
-reporting failure is logged and never fails the run. See
+When set, BootstrapMate POSTs a JSON run summary to this URL once, at the end of every run that
+loaded its manifest and was neither skipped, throttled nor a dry run. A reporting failure is logged and never fails the run. See
 [Logging and Reporting](Logging-and-Reporting) for the payload.
 
 ### `reportingHeader`
@@ -208,97 +255,33 @@ Permits a package with no signature, or a signature macOS does not trust, to ins
 does not permit a Team ID mismatch. A manifest item may set its own `allowUnsigned`, which
 takes precedence over this key for that item.
 
-### `enableDialog`
-
-* **Type**: Bool
-* **Default**: `true`
-
-**This key has no effect.** The SwiftDialog window is enabled by the command line only, from
-`--no-dialog` and `--silent`. See [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
-
-### `dialogTitle`
-
-* **Type**: String
-* **Default**: `Setting up your Mac`
-* **Also accepted**: `DialogTitle`
-
-**This key has no effect.** The dialog title comes from `--dialog-title` only.
-See [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
-
-### `dialogMessage`
-
-* **Type**: String
-* **Default**: `Please wait while we configure your device...`
-* **Also accepted**: `DialogMessage`
-
-**This key has no effect.** The dialog message comes from `--dialog-message` only.
-See [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
-
-### `dialogIcon`
-
-* **Type**: String
-* **Default**: none
-
-**This key has no effect.** The dialog always uses its built-in icon.
-See [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
-
-### `blurScreen`
+### `reboot`, `dryRun`, `userscriptOnly`, `silentMode`, `verboseMode`
 
 * **Type**: Bool
 * **Default**: `false`
+* **Also accepted**: `Reboot`; `SilentMode`, `silent`; `VerboseMode`, `verbose`
 
-**This key has no effect.** Nothing in the CLI passes the value to the dialog.
-See [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
+These mirror `--reboot`, `--dry-run`, `--userscript`, `--silent` and `--verbose`. They are read,
+but the CLI overwrites all five on every run with the value of its own flag, so a profile value
+does not reach the run. Console verbosity is also fixed from the flags before any preference is
+read. Pass the flags instead.
 
-### `networkTimeout`
+## Keys BootstrapMate does not support
 
-* **Type**: Int
-* **Default**: `120`
-
-**This key has no effect.** The network wait uses the `--network-timeout` option, which
-defaults to 120 seconds, and never the profile value.
-See [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
-
-### `installPath`
-
-* **Type**: String
-* **Default**: `/Library/Application Support/BootstrapMate`
-* **Also accepted**: `InstallPath`, `iapath`
-
-**This key has no effect.** Every download goes to the absolute path in the manifest item's
-`file` field. See [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
-
-### `daemonIdentifier`
-
-* **Type**: String
-* **Default**: `com.github.bootstrapmate`
-* **Also accepted**: `ldidentifier`
-
-**This key has no effect.** Cleanup removes the compiled-in LaunchDaemon label, not the
-configured one. See [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
-
-### `agentIdentifier`
-
-* **Type**: String
-* **Default**: `com.github.bootstrapmate`
-* **Also accepted**: `laidentifier`
-
-**This key has no effect.** BootstrapMate registers no LaunchAgent.
-See [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
-
-## A note on `retainCache`
-
-The example profile shipped in the repository contains a `retainCache` key. No code reads it.
-Downloaded payloads are never removed, whatever you set it to. It is omitted from the example
-below.
+`installPath` (`InstallPath`, `iapath`), `daemonIdentifier` (`ldidentifier`) and
+`agentIdentifier` (`laidentifier`) are not read. The install location and the LaunchDaemon label
+are fixed by the package, so no preference can move them, and BootstrapMate registers no
+LaunchAgent. A run that finds one of these keys set logs
+`Ignoring managed preference <key> in com.github.bootstrapmate: BootstrapMate does not support it`
+once.
 
 ## Worked profile
 
 The payload is a `com.apple.configuration.plist` payload with `PreferenceDomain` set to
 `com.github.bootstrapmate`, inside a `System`-scoped configuration profile. Replace the two
 `PayloadUUID` values with UUIDs of your own, the identifiers with your own reverse-DNS
-identifiers, and the Team ID with the Team ID that signs your packages. Keys with no effect are
-left out, so everything below does something.
+identifiers, and the Team ID with the Team ID that signs your packages. The repository's
+`examples/config.mobileconfig` sets every key.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -314,6 +297,14 @@ left out, so everything below does something.
 				<string>https://example.com/bootstrap/manifest.json</string>
 				<key>headers</key>
 				<string>Bearer YOUR_AUTH_TOKEN_HERE</string>
+				<key>networkTimeout</key>
+				<integer>120</integer>
+				<key>dialogTitle</key>
+				<string>Setting up your Mac</string>
+				<key>userlandLoginTimeout</key>
+				<integer>3600</integer>
+				<key>baselineMinIntervalHours</key>
+				<integer>144</integer>
 				<key>reportingUrl</key>
 				<string>https://example.com/bootstrap/report</string>
 				<key>reportingHeader</key>
@@ -332,11 +323,11 @@ left out, so everything below does something.
 			<key>PayloadIdentifier</key>
 			<string>com.example.bootstrap.config.prefs</string>
 			<key>PayloadOrganization</key>
-			<string>Your Organization</string>
+			<string>Contoso</string>
 			<key>PayloadType</key>
 			<string>com.apple.configuration.plist</string>
 			<key>PayloadUUID</key>
-			<string>4A5E8F1B-2C3D-4E5F-6A7B-8C9D0E1F2A3B</string>
+			<string>00000000-0000-0000-0000-000000000001</string>
 			<key>PayloadVersion</key>
 			<integer>1</integer>
 			<key>PreferenceDomain</key>
@@ -350,13 +341,13 @@ left out, so everything below does something.
 	<key>PayloadIdentifier</key>
 	<string>com.example.bootstrap.config</string>
 	<key>PayloadOrganization</key>
-	<string>Your Organization</string>
+	<string>Contoso</string>
 	<key>PayloadScope</key>
 	<string>System</string>
 	<key>PayloadType</key>
 	<string>Configuration</string>
 	<key>PayloadUUID</key>
-	<string>7B8C9D0E-1F2A-3B4C-5D6E-7F8A9B0C1D2E</string>
+	<string>00000000-0000-0000-0000-000000000002</string>
 	<key>PayloadVersion</key>
 	<integer>1</integer>
 </dict>
@@ -367,10 +358,14 @@ Deliver the profile during the Remote Management step of Setup Assistant, before
 the BootstrapMate package. See
 [Setup Assistant and MDM Bootstrap](Setup-Assistant-and-MDM-Bootstrap).
 
+A key the profile sets is shown locked, with a Managed label, in the settings app, and the
+privileged helper refuses to overwrite it. See
+[Managed Bootstrap Install App](Managed-Bootstrap-Install-App).
+
 ## See also
 
 * [Command Line Reference](Command-Line-Reference)
+* [Baseline Mode](Baseline-Mode)
 * [Security and Package Verification](Security-and-Package-Verification)
 * [Serving Manifests and Packages](Serving-Manifests-and-Packages)
 * [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas)
-* [Manifest Reference](Manifest-Reference)

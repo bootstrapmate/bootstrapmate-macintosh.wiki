@@ -1,63 +1,79 @@
 # Overview
 
-BootstrapMate ships as one package containing four executables plus a manifest you
-supply. This page names each moving part, says what it does, and says what runs as root.
-Read [How It Works](How-It-Works) next for the order they act in.
+BootstrapMate ships as one package containing an app bundle with three executables, a
+LaunchDaemon, and a shared core library, plus a manifest you supply. This page names each
+moving part, says what it does, and says what runs as root. Read [How It Works](How-It-Works)
+next for the order they act in.
 
-## The CLI binary
+## The app bundle
 
-The CLI is the whole tool. It lives at
-`/Applications/Utilities/BootstrapMate.app/Contents/MacOS/managedbootstrapinstall`, with a
-symlink at `/usr/local/bootstrapmate/managedbootstrapinstall`. It is a single flat
-command — there are no subcommands — that loads its configuration, fetches the manifest,
-runs the three stages in order, writes status and logs, optionally posts a run summary,
-and then removes its own LaunchDaemon. It runs as **root**; it writes under `/Library`,
-invokes `/usr/sbin/installer` and `/usr/sbin/pkgutil`, and executes every manifest script
-in root context. Its flags and exit codes are in the
+The package installs one non-relocatable bundle:
+
+```
+/Applications/Utilities/Managed Bootstrap Install.app
+```
+
+Its `Contents/MacOS` holds `managedbootstrapinstall` (the CLI), `BootstrapMateGUI` (the
+settings app, which is the bundle's main executable) and `BootstrapMateHelper` (the
+privileged helper). The bundle identifier is `com.github.bootstrapmate`.
+
+## The CLI
+
+The CLI does all the provisioning work. It lives inside the bundle at
+`Contents/MacOS/managedbootstrapinstall`, with symlinks at
+`/usr/local/bin/managedbootstrapinstall` and `/usr/local/bootstrapmate/managedbootstrapinstall`.
+Scripts should call the `/usr/local/bin` path. It is a single flat command — there are no
+subcommands — that loads its configuration, fetches the manifest, runs the preflight, then
+either skips, runs a baseline or runs the full bootstrap, writes status and logs, optionally
+posts a run summary, and removes its own LaunchDaemon. It runs as **root**; it writes under
+`/Library`, invokes `/usr/sbin/installer` and `/usr/sbin/pkgutil`, and runs `rootscript`
+items as root and `userscript` items as the console user. Its flags and exit codes are in the
 [Command Line Reference](Command-Line-Reference).
+
+Only one run happens at a time. The CLI takes an exclusive lock on
+`/Library/Managed Bootstrap/.run.lock`; a second instance exits 0 straight away and leaves
+the live run's records alone.
 
 ## The bootstrap LaunchDaemon
 
 `/Library/LaunchDaemons/com.github.bootstrapmate.plist` is what starts an unattended run.
-Its `ProgramArguments` is just the CLI path with **no arguments**, so everything the run
-needs must come from the `com.github.bootstrapmate` managed-preferences domain. It sets
-`RunAtLoad` so the package's postinstall load starts a run immediately, and
-`AbandonProcessGroup` so a `donotwait` child survives the daemon being booted out. There
-is no `KeepAlive`: the run happens once, and the CLI deletes this plist on the way out.
-That makes the daemon one-shot by design. See
+Its `ProgramArguments` is just the CLI path inside the bundle with **no arguments**, so
+everything the run needs must come from the `com.github.bootstrapmate` managed-preferences
+domain. It sets `RunAtLoad` so the package's postinstall load starts a run immediately, and
+`AbandonProcessGroup` so a `donotwait` child survives the daemon being booted out. There is
+no `KeepAlive` and no schedule: the run happens once, and the CLI deletes this plist on the
+way out. That makes the daemon one-shot by design. See
 [Setup Assistant and MDM Bootstrap](Setup-Assistant-and-MDM-Bootstrap).
 
 ## The core library
 
-`BootstrapMateCore` is the shared Swift library holding every manager the other three
-executables use: configuration and precedence, manifest decoding (JSON and YAML),
-downloading and SHA-256 verification, signature policy, package and script execution, the
-orchestrator that sequences the stages, status writing, logging, SwiftDialog control and
-reporting. It is not something you install or invoke separately; it is named here because
-the log lines and behaviour described across this wiki come from it, whichever front end
-started the run.
+`BootstrapMateCore` is the shared Swift library holding every manager the three executables
+use: configuration and precedence, manifest decoding (JSON and YAML), downloading and
+SHA-256 verification, signature policy, package and script execution, the orchestrator that
+sequences the stages, the baseline throttle and install ledger, status writing, logging,
+SwiftDialog control and reporting. It is not something you install or invoke separately; it
+is named here because the log lines and behaviour described across this wiki come from it,
+whichever front end started the run.
 
-## The GUI app
+## The settings app
 
-`BootstrapMate.app` also contains a SwiftUI application, `BootstrapMateGUI`, for editing
-settings and reviewing runs. It runs as the **logged-in user**, not as root, and it never
-installs anything itself: it asks the privileged helper to launch the CLI and it streams
-the CLI's output back into its own window, and it asks the helper to write system-level
-preferences. Its Logs tab reads `/Library/Managed Bootstrap/logs/`, the same directory the
-CLI writes: it lists one entry per session directory, showing that run's `bootstrap.log`, and
-still lists any flat per-run `.log` file left at the logs root.
+The bundle's main executable is a SwiftUI app with three tabs — Prefs, Run and Logs — for
+editing settings, starting a run and reading past runs. It runs as the **logged-in user**,
+never as root, and installs nothing itself: it asks the privileged helper to launch the CLI
+and streams the CLI's output back into its own window, and it asks the helper to write
+machine-level preferences. A field a configuration profile forces is shown locked with a
+Managed label. See [Managed Bootstrap Install App](Managed-Bootstrap-Install-App).
 
 ## The root XPC helper
 
 `BootstrapMateHelper` is a privileged helper registered as the LaunchDaemon
 `com.github.bootstrapmate.helper`, exposing the Mach service
 `com.github.bootstrapmate.helper`. It runs as **root** and exists only so the unprivileged
-GUI can do two privileged things: run the CLI with arguments (and stop it with SIGTERM),
-and set, change or remove preferences in the system domain. Note that the helper's
-connection check requires a placeholder Apple Team ID (`TEAMID0000`) in the source, so a
-genuinely signed GUI is refused and the app reports no connection to the helper until an
-organisation edits that requirement and rebuilds. The CLI itself is unaffected by this —
-see [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
+app can do two privileged things: run the CLI with arguments (and stop it with SIGTERM), and
+write or remove a fixed set of preferences in the `com.github.bootstrapmate` domain. It
+accepts a connection only from a client signed by its own Apple Team ID, so an unsigned or
+ad-hoc-signed build refuses every connection. The CLI and the LaunchDaemon-driven run do not
+use the helper.
 
 ## The manifest
 
@@ -68,18 +84,36 @@ URL, an absolute destination `file` and a SHA-256 `hash`. BootstrapMate has no b
 list of software; the manifest is the entire policy. See
 [Manifests](Manifests) and the [Manifest Reference](Manifest-Reference).
 
+## State on disk
+
+Everything BootstrapMate keeps lives under `/Library/Managed Bootstrap`, which is
+`root:wheel` and writable by root alone:
+
+| Path | What it holds |
+|---|---|
+| `logs/` | One session directory per run; see [Logging and Reporting](Logging-and-Reporting) |
+| `cache/` | The default download location for payloads |
+| `status.json` | Per-phase status |
+| `last-run.json` | A summary of the most recent run |
+| `installed.json` | The install ledger: hashes of package files BootstrapMate installed |
+| `baseline.json` | The outcome of the last baseline run, for the throttle |
+| `.run.lock` | The single-run lock |
+
+A state file or cached payload that is not root-owned, or that another account could write,
+is ignored. See [Security and Package Verification](Security-and-Package-Verification).
+
 ## The handoff target
 
-BootstrapMate is deliberately a one-shot tool. It has no scheduling, no recurring check-in
-and no notion of removing software; nothing in it is aware of Munki. The intended shape is
-that your manifest installs and configures an ongoing configuration manager — on macOS,
-Munki — and that manager takes over from the first user session onward. Everything about
-that transfer is therefore something you author as manifest items, not a feature you turn
-on. See [Handoff to Munki](Handoff-to-Munki).
+BootstrapMate has no recurring schedule of its own and no notion of removing software;
+nothing in it is aware of Munki. The intended shape is that your manifest installs and
+configures an ongoing configuration manager — on macOS, Munki — and that manager takes over
+from the first user session onward. Everything about that transfer is therefore something you
+author as manifest items, not a feature you turn on. See [Handoff to Munki](Handoff-to-Munki).
 
 ## See also
 
 * [How It Works](How-It-Works)
 * [Stages](Stages)
+* [Baseline Mode](Baseline-Mode)
 * [Glossary](Glossary)
 * [Deployment](Deployment)

@@ -30,17 +30,19 @@ instead. This installs one package as root during Setup Assistant and does nothi
 ```
 
 `preflight` and `userland` are absent, which is legal: the preflight stage records itself as
-skipped, and the run never waits for a user to log in.
+skipped, the run provisions, and it never waits for a user to log in.
 
 ## A realistic provisioning manifest
 
-This one uses all three stages. `preflight` asks whether the machine already has management
-installed and exits 0 if so, cancelling the whole run. `setupassistant` installs the
+This one uses all three stages. `preflight` decides what the machine needs: exit 0 if it is
+already configured, cancelling the whole run; exit 2 to refresh its tooling in baseline mode;
+exit 1 to provision it. `setupassistant` installs the
 management agent as root and configures it before anyone logs in, using `packageid` and
 `version` so a machine that already has a new-enough Munki does not reinstall it, and
-`expectedTeamID` so an in-house package must be signed by the expected team. `userland`
-waits for a user session and then fires the first management run with `donotwait`, so the
-child process outlives BootstrapMate's own teardown.
+`expectedTeamID` so an in-house package must be signed by the expected team. The configure
+script carries `"baseline": false`, so a baseline run on a Mac in use refreshes the packages but
+leaves Munki's configuration alone. `userland` waits for a user session and then fires the first
+management run with `donotwait`, so the child process outlives BootstrapMate's own teardown.
 
 ```json
 {
@@ -84,7 +86,8 @@ child process outlives BootstrapMate's own teardown.
       "name": "Configure Munki",
       "type": "rootscript",
       "retries": 2,
-      "retrywait": 5
+      "retrywait": 5,
+      "baseline": false
     }
   ],
   "userland": [
@@ -101,9 +104,9 @@ child process outlives BootstrapMate's own teardown.
 ```
 
 Two things about the last item are worth stating plainly. It is a `rootscript`, not a
-`userscript`, because both types run as root anyway and the name should say so — see
-[Item Types](Item-Types). And because `donotwait` is set, its exit code is never read and
-its output is never logged, so it reports success the moment it launches.
+`userscript`, because starting a Munki run needs root and a `userscript` runs as the logged-in
+user — see [Item Types](Item-Types). And because `donotwait` is set, its exit code is never read
+and its output is never logged, so it reports success the moment it launches.
 
 ## The same manifest in YAML
 
@@ -148,6 +151,7 @@ setupassistant:
     type: rootscript
     retries: 2
     retrywait: 5
+    baseline: false
 
 userland:
   - file: /Library/Application Support/BootstrapMate/start-munki-run.sh
@@ -160,15 +164,15 @@ userland:
 
 ## Before you deploy one
 
-Check the document against a test Mac with the console output on:
+Rehearse the document on a test Mac with the console output on:
 
 ```
-/usr/local/bootstrapmate/managedbootstrapinstall --jsonurl https://example.com/bootstrap.json --verbose --no-dialog --dry-run
+sudo managedbootstrapinstall --jsonurl https://example.com/bootstrap.json --verbose --no-dialog --dry-run
 ```
 
-That confirms the manifest decodes and the stages and items are the ones you meant. It does
-not rehearse the installs — see [Manifests](Manifests) for what `--dry-run` actually
-suppresses.
+A dry run downloads every item, checks every hash and every package signature, and installs and
+runs nothing, so a wrong URL or a stale hash shows up before a real Mac depends on it. It does not
+run the preflight, so it always follows the provisioning path — see [Manifests](Manifests).
 
 ## See also
 

@@ -16,7 +16,9 @@ one script. The stages always run in that order. Every field is documented in
 [Manifest Reference](Manifest-Reference); the stages themselves in [Stages](Stages).
 
 There is no include, import or nesting mechanism. One URL yields one document, and that
-document is the whole run.
+document is the whole run. The same document can serve both new and already-provisioned Macs:
+the preflight decides which, and items opt out of baseline runs with `"baseline": false`. See
+[Baseline Mode](Baseline-Mode).
 
 ## JSON and YAML
 
@@ -29,9 +31,8 @@ URL**, not from the content:
 
 Query parameters after the path do not affect detection. The two formats express exactly
 the same schema, so `bootstrap.json` and `bootstrap.yaml` are interchangeable as long as
-the key names match. Serving YAML from a URL that ends in `.json` still works, because the
-JSON attempt fails and the YAML fallback succeeds — but naming the file for its format is
-less surprising.
+the key names match. A URL ending in `.json` is parsed only as JSON, so a YAML document served
+from it fails to decode — name the file for its format.
 
 Key names are the Swift property names verbatim, so they are camelCase: `skipIf`,
 `followRedirects`, `expectedTeamID`, `allowUnsigned`. Snake-case spellings such as
@@ -39,27 +40,23 @@ Key names are the Swift property names verbatim, so they are camelCase: `skipIf`
 
 ## Hosting and fetching
 
-Point BootstrapMate at the manifest with `--jsonurl`, or set `jsonUrl` (aliases `url`,
-`jsonurl`, `JsonUrl`, `ConfigURL`, `ManifestURL`) in the `com.github.bootstrapmate`
-managed-preference domain. The LaunchDaemon installed by the package passes no arguments,
-so on an MDM-driven run the URL must come from the profile. See
-[Preferences](Preferences) and [Deployment](Deployment).
+Point BootstrapMate at the manifest with `--jsonurl`, or set `url` (aliases `jsonurl`,
+`JsonUrl`, `ConfigURL`, `ManifestURL`) in the `com.github.bootstrapmate` managed-preference
+domain. The LaunchDaemon installed by the package passes no arguments, so on an MDM-driven run
+the URL must come from the profile. See [Preferences](Preferences) and [Deployment](Deployment).
 
-The fetch has a 60-second ceiling. If it fails — HTTP error, timeout, or a document that
-will not decode — the run logs `Failed to decode BootstrapManifest: …` and exits 1. Nothing
-is retried at this level; manifest retry settings apply to item payloads, not to the
-manifest itself.
+The manifest is fetched with all caching disabled, so a changed manifest is always seen, and the
+fetch has a 60-second ceiling. A non-2xx response, a redirect refused by `followRedirects`, a
+timeout or a document that will not decode ends the run: the log shows
+`Failed to load manifest from <url>`, preceded by the network error or
+`Failed to decode BootstrapManifest: …`, and the CLI exits 1. Nothing is retried at this level;
+manifest retry settings apply to item payloads, not to the manifest itself.
 
 Serve manifests over HTTPS. If the origin needs authentication, supply a complete header
-value with `--headers` or the `authorizationHeader` preference (aliases `headers`,
-`Headers`, `AuthorizationHeader`); it is sent as the `Authorization` header on the manifest
-fetch and on every item download. There is no separate username/password option and no
-per-item header. Details in
+value with `--headers` or the `headers` preference (aliases `Headers`, `AuthorizationHeader`);
+it is sent as the `Authorization` header on the manifest fetch and on every item download.
+There is no separate username/password option and no per-item header. Details in
 [Serving Manifests and Packages](Serving-Manifests-and-Packages).
-
-HTTP status codes are not inspected on item downloads. A 404 error page is written to the
-item's `file` path and then fails the SHA-256 check, so a broken URL surfaces as a hash
-mismatch rather than as a 404.
 
 ## Checking a manifest before you deploy it
 
@@ -76,16 +73,16 @@ Compute each item's `hash` from the exact bytes you are serving:
 shasum -a 256 munkitools.pkg
 ```
 
-Then run the CLI against the URL on a test Mac with output on the console:
+Then rehearse it on a test Mac with output on the console:
 
 ```
-/usr/local/bootstrapmate/managedbootstrapinstall --jsonurl https://example.com/bootstrap.json --verbose --no-dialog --dry-run
+sudo managedbootstrapinstall --jsonurl https://example.com/bootstrap.json --verbose --no-dialog --dry-run
 ```
 
-`--dry-run` suppresses downloads only — each item logs `[Dry Run] Would download <name>`.
-The install and script steps are still attempted, so a dry run against a real manifest will
-report failures for payloads it never fetched. It is a way to confirm the document decodes
-and the stages and item list are what you expect, not a full no-op rehearsal.
+A dry run downloads every item and checks its hash, and checks every package's signature, but
+installs nothing and runs no script. A wrong URL, a stale hash or an unsigned package fails the
+rehearsal exactly as it would fail a real run. The preflight is not run, so the rehearsal always
+follows the provisioning path, and the run does not remove its LaunchDaemon, report or reboot.
 
 A real end-to-end test needs a machine you can re-run: the bootstrap LaunchDaemon removes
 itself after any completed run, so re-testing means re-installing the package or invoking
@@ -96,5 +93,5 @@ the CLI by hand.
 * [Manifest Reference](Manifest-Reference)
 * [Example Manifests](Example-Manifests)
 * [Stages](Stages)
+* [Baseline Mode](Baseline-Mode)
 * [Serving Manifests and Packages](Serving-Manifests-and-Packages)
-* [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas)

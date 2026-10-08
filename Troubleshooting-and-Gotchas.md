@@ -1,28 +1,36 @@
 # Troubleshooting and Gotchas
 
 Symptom first. Each entry names what you observed, what causes it, and what to look at. The
-last section lists behaviours that are defective or inert in the current code, so you do not
-spend an afternoon proving one of them to yourself.
+last section lists behaviours in the current code that surprise people, so you do not spend an
+afternoon proving one of them to yourself.
 
 Before anything else, know where the evidence is:
 
 ```
+/Library/Managed Bootstrap/last-run.json
 /Library/Managed Bootstrap/logs/YYYY-MM-DD/HHMMSS/bootstrap.log
 /Library/Managed Bootstrap/logs/YYYY-MM-DD/HHMMSS/events.jsonl
 /Library/Managed Bootstrap/logs/YYYY-MM-DD/HHMMSS/session.json
 /Library/Managed Bootstrap/status.json
+/Library/Managed Bootstrap/baseline.json
 /Library/Preferences/com.github.bootstrapmate.plist
 /tmp/bootstrapmate-postinstall.log
 /var/tmp/dialog.log
 ```
 
-One session directory per run, 30-day retention on day directories and a cap of the newest
-100 session directories. `bootstrap.log` is the human log, `events.jsonl` the same records as
-JSON, and `session.json` the run's outcome, duration and error count — read that first to see
-whether the run finished. `status.json` carries per-phase stage, exit code and last error;
-`/tmp/bootstrapmate-postinstall.log` has the package install and launchd load evidence; and
-`/var/tmp/dialog.log` is the SwiftDialog command stream. [Logging and
-Reporting](Logging-and-Reporting) describes all three run files.
+Start with the one-line summary of the last run:
+
+```
+managedbootstrapinstall --last-run
+```
+
+`last-run.json` is the most recent run's type, status and per-item results. Each run has one
+session directory, kept for 30 days and capped at the newest 100: `bootstrap.log` is the human
+log, `events.jsonl` the same records as JSON, and `session.json` the run's outcome, duration and
+error count. `status.json` carries per-phase stage, exit code and last error; `baseline.json`
+the last baseline's outcome; `/tmp/bootstrapmate-postinstall.log` the package install and launchd
+load evidence; and `/var/tmp/dialog.log` the SwiftDialog command stream.
+[Logging and Reporting](Logging-and-Reporting) describes the run files.
 
 ## Symptoms
 
@@ -31,10 +39,11 @@ Reporting](Logging-and-Reporting) describes all three run files.
 Either the package never installed, or the daemon never loaded, or a run already completed and
 tore the daemon down.
 
-Check `/tmp/bootstrapmate-postinstall.log` first. It records directory creation, the symlink,
+Check `/tmp/bootstrapmate-postinstall.log` first. It records directory creation, the symlinks,
 the version check, `Loading LaunchDaemon...`, and the result of `launchctl load -w`. If that
-file does not exist, the package did not install — look at your MDM's command status.
-`pkgutil --pkg-info com.github.bootstrapmate` confirms the receipt.
+file does not exist, the package did not install — look at your MDM's command status. On a Mac
+older than macOS 14 the preinstall refuses the install. `pkgutil --pkg-info com.github.bootstrapmate`
+confirms the receipt.
 
 If the postinstall ran, check whether the job is loaded:
 
@@ -44,18 +53,27 @@ launchctl print system/com.github.bootstrapmate
 
 An absent `/Library/LaunchDaemons/com.github.bootstrapmate.plist` is **normal after any
 completed run** — the daemon is one-shot and deletes itself. It is not evidence of failure.
-Reinstall the package to run again, or invoke the CLI directly. See
-[Deployment](Deployment).
+Reinstall the package to run again, or invoke the CLI directly. See [Deployment](Deployment).
 
-If the logs root itself could not be created, the CLI writes
-`bootstrapmate: failed to create log directory <dir>: <err>` to stderr and carries on with no
-log file. There is no fallback location outside the logs root, so on that path stderr is all
+If the postinstall log says `A BootstrapMate run is in progress … not reloading the
+LaunchDaemon`, the install arrived during a run; that run finishes on the old binary and the
+new one loads on the next install.
+
+If the logs root could not be secured, the CLI writes
+`bootstrapmate: <dir> is missing, not a directory, or writable by an account other than root`
+to stderr. There is no fallback location outside the logs root, so on that path stderr is all
 you get. A run that reached the logs root but could not create its session directory leaves a
 flat `yyyy-MM-dd-HHmmss.log` at the root instead, with no `events.jsonl` or `session.json`.
 
+**The CLI exits at once with "another run is in progress".**
+
+Only one run happens at a time. A second instance — a manual invocation during a daemon run, or
+the app's Run button — writes `bootstrapmate: another run is in progress; exiting` to stderr and
+exits 0. Wait for the live run, which you can follow with `--last-run`.
+
 **The run started but no packages installed.**
 
-Usually one of three things.
+Usually one of four things.
 
 Exit 1 with `No manifest URL configured. Use --jsonurl or configure via management profile.`
 means the configuration profile carrying the `com.github.bootstrapmate` domain never arrived.
@@ -65,40 +83,52 @@ profile landed with `defaults read /Library/Managed\ Preferences/com.github.boot
 The daemon passes no arguments, so with no profile there is nothing to install.
 
 `Preflight script exited 0` means your preflight script decided the device was already
-configured. That is a deliberate skip: status goes to `Completed`, the daemon is removed, and
-the CLI exits 0. Check what your script decided; `examples/preflight.sh` writes its own
-reasoning to `/var/log/bootstrapmate/preflight.log`.
+configured. That is a deliberate skip: the run type is `skip`, the daemon is removed, and the
+CLI exits 0. Check what your script decided; `examples/preflight.sh` writes its own reasoning to
+`/var/log/bootstrapmate/preflight.log`.
 
-`Preflight script failed with exit code -1` means the preflight script could not be downloaded
-or could not be launched at all. That fails the phase, and **both later phases are skipped**.
-A preceding `Could not set executable permission: …` warning is often the reason.
+`Baseline throttle: skipping this baseline: <reason>` means the preflight chose baseline (exit
+2) and the last baseline was too recent. The reason names the age and the interval. Touch the
+force file, owned by root, to let the next one through, or lower `baselineMinIntervalHours`.
+See [Baseline Mode](Baseline-Mode).
 
-**An item reported success but did nothing.**
+`Preflight script failed with exit code -1` means a preflight script could not be downloaded or
+could not be launched at all. That fails the phase, **both later phases are skipped**, and the
+session ends as `failed`. A preceding `Could not set executable permission: …` warning is often
+the reason.
 
-Two mechanisms deliberately skip work, and both look like a no-op.
+**An item reported success, or was skipped, but did nothing.**
+
+Several mechanisms deliberately skip work.
 
 A package with both `packageid` and `version` set is skipped when `pkgutil` reports an
 installed receipt at or above that version. If your version string does not compare the way
-you expect — the comparison is numeric-dot — the item is skipped silently. Drop `version` to
-force the install.
+you expect — the comparison is numeric-dot — the item is skipped. Drop `version` to force the
+install.
 
-A payload already on disk with a matching SHA-256 is not re-downloaded:
+In a baseline run, a package whose hash is in `/Library/Managed Bootstrap/installed.json` is
+skipped with `this build was already installed by BootstrapMate`, and an item with
+`"baseline": false` is logged as `(excluded from baseline)`.
+
+A payload already on disk, root-owned and with a matching SHA-256, is not re-downloaded:
 `Already have valid file: <path>. Skipping re-download.` If you replaced the file on the
 server without changing the `hash` field, the stale local copy wins.
 
-Separately: a `userscript` runs as **root**, not as the console user (see Known issues). A
-script that writes user defaults with no explicit target will report success and have changed
-nothing the user can see.
+A script with `donotwait` is recorded as a success when it launches; its result and output are
+never seen.
 
 **The manifest failed to download.**
 
-`Failed to load manifest from <url>`, optionally preceded by
-`Failed to decode BootstrapManifest: …`, then exit 1. The fetch has a 60-second timeout.
+`Failed to load manifest from <url>`, preceded by the network error — `HTTP <code> for <url>`
+for a non-2xx answer — or by `Failed to decode BootstrapManifest: …`, then exit 1. The fetch has
+a 60-second timeout.
 
 Check the URL is reachable from the device's network at Setup Assistant time, and that any
-required `Authorization` value is set as `headers` in the profile. Then check the document
-itself. Format detection is by URL path extension: `.yaml`/`.yml` is parsed as YAML, `.json`
-as JSON, and anything else is tried as JSON then YAML. Query parameters do not confuse it.
+required `Authorization` value is set as `headers` in the profile. If `followRedirects` is off
+and the host redirects, the log shows
+`Not following HTTP <code> redirect from <url> to <target>: followRedirects is off`. Then check
+the document itself. Format detection is by URL path extension: `.yaml`/`.yml` is parsed as YAML,
+`.json` as JSON, and anything else is tried as JSON then YAML. Query parameters do not confuse it.
 
 The most common decode failure is key spelling. Item keys are matched to the Swift property
 names exactly, so it is `skipIf`, `followRedirects`, `expectedTeamID` — camelCase. `skip_if`
@@ -107,21 +137,30 @@ does not work. `file`, `hash`, `url` and `type` are all required on every item.
 `Unknown item type: <type>` is a typo in `type`, which accepts only `package`, `rootscript`
 and `userscript`.
 
-**A hash or signature check failed.**
+**A download, hash or signature check failed.**
+
+`Download failed: HTTP <code> for <url>` means the host refused or could not find the file; a
+401 or 403 is called out as a private origin without a valid `Authorization` header. Fix the URL
+or the credential.
 
 `Hash mismatch or download failed for <path>. Retrying in Ns...` repeated, then
-`All retries failed for <path>.` The default is 3 attempts, 5 seconds apart, with the hash
-re-verified after each.
-
-HTTP status codes are never inspected on downloads. A 404 error page is written to the
-destination path and then fails the hash check — so a "hash mismatch" on a URL you just
-changed usually means the URL is wrong, not the hash. Fetch it yourself and compare:
+`All retries failed for <path>.` The default is 3 attempts, 5 seconds apart, at most 5 attempts
+and 60 seconds, with the hash re-verified after each. A hash mismatch with no HTTP error means
+the bytes arrived but are not the ones the manifest names. Fetch the file yourself and compare:
 
 ```
-shasum -a 256 /Library/Application\ Support/BootstrapMate/<file>
+shasum -a 256 /Library/Managed\ Bootstrap/cache/<file>
 ```
 
 The hash must be lowercase hex SHA-256.
+
+`Refusing to download <path>: <dir> is not a root-owned directory that only root can write`
+means the item's `file` points into a directory another account owns or can write. Move it under
+`/Library/Managed Bootstrap/cache` or another root-only directory.
+
+`Discarding cached <path>: it is not a root-owned file that only root can write` is a file at the
+item's path that another account could have written. BootstrapMate deletes it and downloads
+again; nothing to fix unless it recurs.
 
 `Refusing to install <pkg>: untrusted or missing signature (…)` means the package failed
 `pkgutil --check-signature` and `allowUnsigned` is not set. Verify it yourself with
@@ -133,145 +172,103 @@ the item — or re-sign the package.
 
 Scripts get no signature check at all; only the hash.
 
-**The run was cut short by a reboot.**
+**The run was cut short by a reboot or shutdown.**
 
-There is no resume and no state machine. Every run starts from scratch with a fresh `runId`,
-and the daemon has already been removed if the run got as far as cleanup — so after a reboot,
-nothing re-runs by itself.
+A restart sends SIGTERM, and the run closes its session as `interrupted`. A run killed outright
+stays `running` in `last-run.json` until the next run starts and marks it `interrupted`, logging
+`Previous run <id> … never finished; recorded as interrupted`. An interrupted baseline is retried
+by the next run regardless of the throttle.
 
-What makes a repeat run cheap rather than destructive is the SHA-256 check (no re-download)
-and the pkgutil receipt check (no reinstall). Re-lay the LaunchDaemon plist or reinstall the
-package to run again; see [Deployment](Deployment).
+There is no resume inside a run, and the daemon has already been removed if the run got as far
+as cleanup — so after a reboot nothing re-runs by itself. Reinstall the package or let your MDM's
+schedule start the next run. What makes a repeat run cheap rather than destructive is the
+SHA-256 check (no re-download), the pkgutil receipt check (no reinstall), and in a baseline run
+the install ledger.
 
-If you use `--reboot`, note it only fires when the run **succeeded**, five seconds after
-`Triggering reboot in 5 seconds.` A failing run never reboots itself.
+If you use `--reboot`, it only fires when the run **succeeded** and was not a baseline, five
+seconds after `Reboot requested, triggering in 5 seconds...`. A failing run never reboots itself.
 
-**A user-context item did not run in the user's context.**
+**The run sits at "Waiting for user to log in...".**
 
-`userscript` items are executed as root inside the daemon, not as the logged-in user. This is
-a defect, listed below. Until it changes, a userland script must find the console user itself
-and re-target its own work — do not rely on the item type to do it.
+The `userland` stage polls every two seconds for a console user that is not `loginwindow`,
+`_mbsetupuser` or `root`, and does not begin with an underscore, for up to
+`userlandLoginTimeout` seconds (default 3600). After that it logs
+`No user logged in after <n>s - giving up on the userland stage`, records the stage as skipped
+and finishes. If it waits longer than an hour, check whether `userlandLoginTimeout` is set to `0`
+in the profile.
 
-**The run hangs with "Waiting for user to log in..." on screen.**
+**A user script failed with "No console user".**
 
-The `userland` stage blocks in a two-second poll until `SCDynamicStoreCopyConsoleUser` returns
-a user that is not `loginwindow`, `_mbsetupuser` or `root`, and does not begin with an
-underscore. There is **no timeout** on this wait. On a Mac nobody logs into — a lab machine, a
-headless build node — the run sits there indefinitely.
+`userscript` items run as the console user and never fall back to root. With `--userscript` and
+nobody logged in, each script fails with `Cannot run <name> as a user: no console user is logged
+in`.
 
-In the log, look for `Waiting for user session` with no matching session-detected line after
-it.
+**The settings app says "Helper not available".**
 
-**The GUI shows "No connection to helper".**
+The app could not reach the privileged helper. The helper accepts only a client signed with its
+own Team ID, so an unsigned or ad-hoc signed build — including the unsigned package from this
+repository's releases — refuses every connection. Sign the bundle. If it is signed, check that the
+helper is loaded:
 
-The helper refuses the connection. In the published source the client code requirement is a
-placeholder Team ID, so any genuinely signed GUI fails validation — see Known issues. The CLI
-is unaffected; use it directly.
+```
+launchctl print system/com.github.bootstrapmate.helper
+```
+
+The CLI and the daemon-driven run do not use the helper and are unaffected. See
+[Managed Bootstrap Install App](Managed-Bootstrap-Install-App).
+
+**A setting in the app is greyed out with a Managed label.**
+
+A configuration profile forces that key. The app shows the profile's value and the helper refuses
+to overwrite it. Change it in the profile.
 
 **Nothing appears on screen during a run.**
 
-BootstrapMate probes for SwiftDialog at `/usr/local/bin/dialog` once at process start. If it
-is not there it logs
-`SwiftDialog not found at /usr/local/bin/dialog - running in headless mode` and every dialog
-call becomes a no-op. Installing SwiftDialog later in the same run does not help — the probe
-already ran.
+The window opens only on a provisioning run: skip and baseline runs never show one. On a
+provisioning run, BootstrapMate looks for SwiftDialog at `/usr/local/bin/dialog` once, when the
+dialog code first loads. If it is not there it runs headless and every dialog call becomes a
+no-op; `bootstrap.log` carries the `DEBUG` line
+`SwiftDialog not found at /usr/local/bin/dialog - running in headless mode`. Installing
+SwiftDialog later in the same run does not help.
 
-The dialog is also disabled by `--no-dialog` or `--silent`. It cannot be enabled or disabled
-by profile.
+The dialog is also disabled by `enableDialog` set to `false`, `--no-dialog` or `--silent`.
 
 ## Known issues
 
 Each of these is present in the current code. The observable consequence is stated; no fix or
 timeline is implied.
 
-**`userscript` items run as root.** The item type is dispatched to the ordinary root script
-runner. The code path that would run a script as the console user exists but is never called.
-Consequence: userland scripts execute in the daemon's root context, so per-user work — user
-defaults, Dock changes, anything writing to `~` — silently affects root or nothing at all,
-while the item reports success.
+**Five boolean preferences are overridden by the CLI on every run.** `dryRun`, `reboot`,
+`userscriptOnly`, `silentMode` and `verboseMode` are read from the profile, but the CLI then
+writes its own flag value for each of them whether or not the flag was passed. Consequence: on the
+LaunchDaemon-driven run, which passes no flags, all five are `false` whatever the profile says.
+Use `--reboot`, `--dry-run`, `--userscript`, `--silent` and `--verbose` instead. The settings app
+is unaffected, because it passes the flags itself.
 
-**The per-phase status plist is destroyed on success.** After a successful run,
+**The per-phase status plist is replaced on success.** After a successful run,
 `/Library/Preferences/com.github.bootstrapmate.plist` is overwritten with only
-`LastRunVersion`, `LastUpdated` and `Architecture`. Consequence: per-phase `Stage`,
-`ExitCode` and `LastError` are unavailable after a success — you have `status.json` and the
-run's session directory instead. A **failed** run leaves the full per-phase detail in place.
+`LastRunVersion`, `LastUpdated` and `Architecture`. Consequence: per-phase `Stage`, `ExitCode`
+and `LastError` are unavailable there after a success — you have `status.json`, `last-run.json`
+and the run's session directory instead. A **failed** run leaves the full per-phase detail in
+place.
 
 **A successful run reports empty `phases`.** The plist overwrite above happens before the
 reporting POST, and the report reads its phase data from the plist. Consequence: your
 reporting endpoint receives `phases: {}` for successful runs and full per-phase detail for
-failures — the opposite of what most dashboards expect.
-
-**The privileged helper validates clients against a placeholder Team ID.** The helper's code
-requirement in the published source names the literal Team ID `TEAMID0000`, so a GUI signed
-with any real identity fails validation and the XPC connection is refused. Consequence: the
-GUI reports that the helper is not registered or that there is no connection to it, and cannot
-start a run or write system preferences. The CLI and the LaunchDaemon-driven run are
-unaffected. The requirement must be edited for your own signing identity before the GUI works.
-
-**The version string is generated at runtime, not at build time.** The constant that feeds
-`--version`, the log header's `Version:` line, the `User-Agent` and the reported `version`
-field is formatted from the current date and time on first access. Consequence: all four
-report the wall-clock time you looked, not the build you deployed. The only reliable version
-is the app bundle's:
-
-```
-defaults read /Applications/Utilities/BootstrapMate.app/Contents/Info CFBundleShortVersionString
-```
-
-The helper's version-reporting method is affected the same way, so it cannot be used to detect
-a version mismatch.
-
-**`--follow-redirects` and the per-item `followRedirects` do nothing in either direction.**
-The value is threaded through the download API but no redirect-controlling delegate is ever
-installed, and URLSession follows redirects by default. Consequence: redirects are always
-followed, whether or not the flag is set, and setting it to `false` does not prevent them.
-
-**Preference keys that are read but have no effect.** These can be set by profile, and they
-will be parsed, and nothing will change:
-
-| Key | Consequence |
-|---|---|
-| `networkTimeout` | The network wait always uses the CLI `--network-timeout` value (default 120). The profile value is ignored. |
-| `enableDialog` | Cannot turn the dialog on or off. Dialog state comes only from `--no-dialog` and `--silent`. |
-| `dialogIcon` | The icon is never taken from the profile; the default SF Symbol is used. |
-| `blurScreen` | The screen is never blurred. |
-| `dialogTitle`, `dialogMessage` | Only `--dialog-title` and `--dialog-message` reach the dialog. The built-in defaults are used otherwise. |
-| `customInstallPath` / `installPath` / `iapath` | No effect on where anything lands. Download destinations come from each manifest item's `file`. |
-| `daemonIdentifier` / `ldidentifier` | Cleanup always targets the compiled-in label `com.github.bootstrapmate`. A custom label would not be torn down. |
-| `agentIdentifier` / `laidentifier` | No LaunchAgent is ever registered. |
-| `retainCache` | Appears in the example mobileconfig; no code reads it. Downloaded payloads are never cleaned up regardless. |
-
-**`verboseMode` and `silentMode` from a profile do not change console output.** They are
-honoured as configuration, but the logger is initialised from the CLI flags before those
-preferences are read. Consequence: console verbosity is settable only on the command line.
-File logging is unaffected.
-
-**Managed keys do not all show as managed in the GUI.** The GUI's lock indicators cover only
-the first nine canonical keys. Consequence: dialog, reporting and signature-verification keys
-set by profile are still in force but are not shown as managed.
+failures.
 
 **Downloads are held entirely in memory.** Payloads are fetched into memory and written
-non-atomically, deliberately, because the system temp directory is read-only during Setup
+directly to `file`, deliberately, because the system temp directory is read-only during Setup
 Assistant. Consequence: a large package is fully resident in RAM while it downloads.
 
-**`--userscript` always exits 0.** In userscript-only mode, per-script failures are ignored
-and the process exits 0 regardless. Consequence: the exit code cannot be used to gate anything
-in that mode; read the log.
-
-**Documented retry default is inconsistent.** The example YAML manifest states a `retrywait`
-default of 10 seconds. The code's default is 5.
-
-**Documented minimum OS is inconsistent.** The bundle and the README state macOS 13.0; the
-package manifest requires macOS 15.
-
-**No preflight item beyond the first `rootscript` is used.** The preflight stage honours
-exactly one item — the first of type `rootscript`. Consequence: any further preflight items
-are ignored without a message naming them.
+**`examples/preflight.sh` never returns 2.** Its header documents the baseline exit code, but the
+script only exits 0 or 1. Consequence: deploying it as-is never produces a baseline run; add the
+branch yourself.
 
 ## See also
 
 * [Logging and Reporting](Logging-and-Reporting)
+* [Baseline Mode](Baseline-Mode)
 * [Deployment](Deployment)
 * [Preferences](Preferences)
 * [Security and Package Verification](Security-and-Package-Verification)
-* [Stages](Stages)

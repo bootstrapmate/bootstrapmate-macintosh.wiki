@@ -1,8 +1,8 @@
 # Logging and Reporting
 
 Every BootstrapMate run gets its own session directory holding a human log and two
-machine-readable files, updates two status artefacts, and optionally POSTs a run summary to an
-endpoint you nominate. This page is the reference for all of it, and ends with the sequence of
+machine-readable files, keeps a one-file summary of the most recent run, updates two status
+artefacts, and optionally POSTs a run summary to an endpoint you nominate. This page is the reference for all of it, and ends with the sequence of
 lines a healthy run produces.
 
 ## Where the logs are
@@ -40,9 +40,9 @@ session.json
 There is no size-based rotation and no appending — a new run means a new session directory.
 
 The logs root is created by the package's postinstall, and again by the CLI at startup if it
-is missing. If it cannot be created the CLI writes
-`bootstrapmate: failed to create log directory <dir>: <err>` to stderr and continues with no
-log file. **There is no fallback log location outside the logs root.**
+is missing; the CLI also makes it `root:wheel` and writable by root alone. If it cannot, the CLI
+writes `bootstrapmate: <dir> is missing, not a directory, or writable by an account other than
+root` to stderr. **There is no fallback log location outside the logs root.**
 
 ### The flat fallback file
 
@@ -114,8 +114,9 @@ The header is written at init and records `Version:`, `Session Start Time:`, `Pr
 `User:`, `Machine:`, `OS:`, `Architecture:` (`ARM64` or `X64`), `Working Directory:`,
 `Command Line:`, `Verbose Console:` and `Silent Mode:`. The footer records the duration.
 
-The `Version:` value in the header is not the build version — see
-[Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
+The `Version:` value in the header is the installed build's version, read from the app
+bundle's `Info.plist`. Once the preflight has decided, a `Run type: <type>` line records the
+mode.
 
 ## The session directory
 
@@ -167,20 +168,76 @@ rewritten when the run ends.
 | `session_id` | the run's session id |
 | `start_time`, `end_time` | ISO-8601 with fractional seconds; `end_time` appears only once the run ends |
 | `duration_seconds` | integer, rounded; likewise only once the run ends |
-| `run_type` | `provisioning` — the CLI does not set anything else |
-| `status` | `running`, then `completed`, or `partial_failure` if the run logged any `ERROR` line |
-| `tool_version` | the version string the logger was given |
+| `run_type` | `provisioning`, `baseline`, `skip` or `dry-run` |
+| `status` | `running`, then `completed`, `partial_failure`, `failed` or `interrupted` |
+| `tool_version` | the installed build's version |
 | `environment` | `hostname`, `os_version`, `user`, `pid`, `command_line` |
 | `summary` | `events`, `errors`, `warnings`, `packages_handled` |
+
+`run_type` starts as `provisioning` and is set from the preflight's decision: `skip` for exit
+0 or a throttled baseline, `baseline` for exit 2. A run with no preflight, or whose preflight
+failed, stays `provisioning`. A dry run is `dry-run`.
+
+`status` is `completed` when the run logged no `ERROR` line and `partial_failure` when it logged
+at least one. It is `failed` when the manifest could not be loaded, no manifest URL was
+configured, or the preflight failed — the run did nothing it was asked to. It is `interrupted`
+when the run was stopped by SIGTERM (a shutdown, a restart, a bootout or the app's Stop button).
+A run that could not close its session, because it crashed or was killed outright, stays
+`running` with no `end_time` until the next run starts; that run marks it `interrupted`, logs a
+warning naming it, and then starts its own record.
 
 `summary.events`, `errors` and `warnings` are the counts of records written to
 `events.jsonl`. `packages_handled` is always an empty array — nothing populates it.
 
-A run that was killed before it finished leaves `session.json` at `"status": "running"` with
-no `end_time`, which is how you tell a truncated run from a completed one without reading the
-log.
+## The last-run summary
+
+Every run also keeps a summary of itself at `/Library/Managed Bootstrap/last-run.json`, outside
+the logs directory so retention never removes it. It is written when the run starts with status
+`running`, so a run that crashes or is killed still leaves a record, and rewritten atomically
+whenever `session.json` is.
+
+```json
+{
+  "session_id": "2026-10-04-120045",
+  "run_type": "provisioning",
+  "status": "partial_failure",
+  "tool_version": "2026.10.04.1200",
+  "start_time": "2026-10-04T19:00:45.738Z",
+  "end_time": "2026-10-04T19:15:47.754Z",
+  "duration_seconds": 902,
+  "errors": 1,
+  "warnings": 0,
+  "items": [
+    { "name": "Tools", "stage": "setupassistant", "result": "installed" },
+    { "name": "Agent", "stage": "setupassistant", "result": "failed", "error": "Download failed" }
+  ]
+}
+```
+
+`status` and `run_type` use the same values as `session.json`. Each item's `stage` is
+`setupassistant` or `userland`, its `result` is `installed`, `skipped` or `failed`, and `error`
+is present only on failures. Items a dry run would have installed are recorded as `skipped`.
+
+`managedbootstrapinstall --last-run` prints the record as one line of at most 1000 bytes, suited
+to an MDM custom attribute or a script result. The time is the end time, or the start time while
+a run is going, in UTC to the minute. It prints `no run recorded` when there is no file, and
+always exits 0.
+
+```
+2026-10-04T19:15Z provisioning partial_failure v2026.10.04.1200 installed=1 skipped=0 failed=1: Agent: Download failed
+```
+
+Only one run happens at a time: a second instance exits at once and leaves the live run's
+records alone. Reinstalling the package during a run does not stop it; the postinstall leaves a
+running job alone and reloads the daemon only when it is idle.
 
 ### Reading a run
+
+Read the last run in one line:
+
+```
+managedbootstrapinstall --last-run
+```
 
 Find the newest run's session directory:
 
@@ -254,7 +311,7 @@ listed under known issues in
 
 If `reportingUrl` is configured — by profile, or with `--reporting-url` — BootstrapMate POSTs
 one JSON run summary after the dialog closes and before cleanup. It fires once, and a failure
-to report never fails the run.
+to report never fails the run. Skipped runs, throttled baselines and dry runs do not report.
 
 The request uses `Content-Type: application/json` and
 `User-Agent: BootstrapMate/<version>`, with a 15-second request timeout and a 20-second bound
@@ -267,7 +324,7 @@ The payload has sorted keys and these fields:
 | `tool` | `"BootstrapMate"` |
 | `platform` | `"macOS"` |
 | `schemaVersion` | `1` |
-| `version` | the tool's version string |
+| `version` | the installed build's version |
 | `runId` | UUID generated for this run |
 | `success` | boolean |
 | `startTime` / `endTime` | ISO-8601 |
@@ -300,14 +357,18 @@ In order, in `bootstrap.log`:
 5. If configuration came from a profile, the wait ends quietly; if it did not, you would see
    `Still waiting for management config... (Ns elapsed)`.
 6. The manifest loads. No `Failed to load manifest from <url>` line.
-7. Preflight: either nothing (no preflight item, phase `Skipped`) or
+7. Preflight: either `No preflight rootscript found, continuing with bootstrap` or
    `Preflight script exited N - continuing with bootstrap`. `Preflight script exited 0` means
-   the device was deemed already configured and the whole bootstrap was intentionally skipped.
+   the device was deemed already configured and the whole bootstrap was intentionally skipped;
+   `running in baseline mode` means exit 2, followed by a `Baseline throttle:` line. A
+   `Run type:` line records the decision.
 8. Setup Assistant items, each downloading and installing. Re-runs show
    `Already have valid file: <path>. Skipping re-download.` for payloads already on disk.
    No `Refusing to install`, no `All retries failed`.
-9. `Waiting for user session` in the log, followed by a matching user-session line once
-   somebody logs in. A `Waiting for user session` with nothing after it is the stuck case.
+9. `Waiting for user session (timeout: 3600s)...`, followed by
+   `User session detected: <user> (uid: <n>)` once somebody logs in, or
+   `No user logged in after 3600s - giving up on the userland stage` if nobody does. Baseline
+   runs skip this step.
 10. Userland items run.
 11. If reporting is configured: `Posting run summary to reporting endpoint: …` then
     `Run summary reported (HTTP 2xx)`.
@@ -321,8 +382,8 @@ A quick pass for anything wrong:
 grep -E '\] ERROR |\] WARN ' "$(ls -t /Library/Managed\ Bootstrap/logs/*/*/bootstrap.log | head -1)"
 ```
 
-Or read the same verdict out of the run's `session.json`: `completed` means it logged no
-`ERROR` line, `partial_failure` means it logged at least one.
+Or read the same verdict out of the run's `session.json`, or with `--last-run`: `completed`
+means it logged no `ERROR` line, `partial_failure` means it logged at least one.
 
 ## See also
 

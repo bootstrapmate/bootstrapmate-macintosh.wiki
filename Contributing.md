@@ -15,9 +15,12 @@ Sources/
                           ScriptManager, NetworkManager, SignatureVerifier, DialogManager,
                           StatusManager, ReportManager, SessionManager, CleanupManager,
                           TaskManager, BootstrapConfig
-    Utilities/            BootstrapMateConstants, Logger, ManagementDetector,
-                          ManifestDecoder, ManifestGenerator
-    XPC/                  HelperXPCProtocol
+    Utilities/            BootstrapMateConstants, BuildInfo, BuildVersion, Logger,
+                          SessionLog, LastRun, RunLock, FileTrust, DryRun,
+                          PreflightDecision, BaselineThrottle, InstallLedger,
+                          ArchitectureSkip, ManagementDetector, ManifestDecoder,
+                          ManifestGenerator
+    XPC/                  HelperXPCProtocol, HelperPreferencePolicy
   app/                    BootstrapMateApp.swift
     Services/             XPCClient
     ViewModels/           SettingsViewModel
@@ -29,18 +32,20 @@ packaging/
   LaunchDaemons/          com.github.bootstrapmate.plist,
                           com.github.bootstrapmate.helper.plist
   resources/              Info.plist.template
-  scripts/                postinstall
+  scripts/                preinstall, postinstall
 resources/                BootstrapMate.icon/, BootstrapMate.png, setup-notarization.sh
 examples/                 manifest.json, manifest.yaml, config.mobileconfig,
-                          preflight.sh, setup-credentials.sh
+                          preflight.sh, setup-credentials.sh, .env.example
 Makefile
 Package.swift
 Package.resolved
+AGENTS.md
 ```
 
-`README.md` still documents an older layout with `Sources/BootstrapMateCore/` and
-`Sources/BootstrapMateCLI/`, and names files in `examples/` that do not exist under those names.
-Trust the tree, not the README. If you move something, fix the README in the same pull request.
+The Project Structure section of `README.md` describes an older layout with
+`Sources/BootstrapMateCore/` and `Sources/BootstrapMateCLI/`, and names example files that do not
+exist under those names. Trust the tree. If you move something, fix the README in the same pull
+request. `AGENTS.md` carries the repository's agent instructions.
 
 Four SPM products are built from those sources: the `bootstrapmate` executable (target
 `BootstrapMateCLI`), the `BootstrapMateApp` SwiftUI executable, the `BootstrapMateHelper`
@@ -65,11 +70,20 @@ swift build -c release --arch arm64 --arch x86_64
 None of that needs signing credentials. The full signed and notarized package build is a
 separate path — see [Building and Signing](Building-and-Signing).
 
-Tests use swift-testing, not XCTest: `import Testing`, `@Suite`, `@Test` and `#expect`. There
-are five suites in the single test file — `BootstrapMateCore Tests`, `ReportManager Tests`,
-`SignatureVerifier Tests`, `ManifestDecoder Tests` and `Logger Tests`. The test target depends
-on `BootstrapMateCore` only, so the CLI, the GUI and the helper have no test coverage; a change
-in those targets is verified by building and by running it.
+Tests use swift-testing, not XCTest: `import Testing`, `@Suite`, `@Test` and `#expect`. The single
+test file holds over twenty suites, covering among other things the session log and last-run
+record, the architecture skip, preflight decisions, the install ledger, dry runs, redirects,
+managed preferences, the baseline throttle, run bounds, the build version, interrupted runs, file
+trust, the management detector, the helper's preference policy, and the app-rename upgrade. A
+deployment-target test fails if `Package.swift`, `Info.plist.template` and the preinstall disagree
+on the macOS floor. The test target depends on `BootstrapMateCore` only, so the CLI, the app and
+the helper executables are verified by building and running them; logic worth testing belongs in
+core.
+
+The postinstall script can be exercised without touching the boot volume: with
+`BOOTSTRAPMATE_TEST_ROOT` set to a scratch directory, every path is prefixed with it and
+`launchctl` is skipped, and `BOOTSTRAPMATE_TEST_RUNNING_PID` stands in for a running job. The
+installer never sets either.
 
 CI runs on every pull request against `main`: dependency resolution, a debug build, `swift
 test`, a universal release build, and an unsigned `pkgbuild` smoke test. It must be green
@@ -77,7 +91,7 @@ before a merge.
 
 ## Conventions visible in the tree
 
-* The package is Swift 6 (`swift-tools-version:6.0`) and targets macOS 15 in the manifest.
+* The package is Swift 6 (`swift-tools-version:6.0`) and targets macOS 14.
 * Behaviour lives in `Sources/core`, not in the executables. `Sources/cli/bootstrapmate.swift`
   parses arguments and drives the orchestrator; the GUI never installs anything itself, it asks
   the helper over XPC. New provisioning logic belongs in a core manager.
@@ -92,9 +106,12 @@ before a merge.
   name is the wire format.** Renaming a property silently changes the key administrators must
   write in their manifests, so treat any rename there as a breaking change and update
   [Manifest Reference](Manifest-Reference) and the files in `examples/` with it.
-* Adding a preference key means touching `ConfigManager` for the read, and then actually
-  threading the value to the code that uses it. Several keys are read into the config today and
-  never consumed; do not add another one. [Preferences](Preferences) marks which those are.
+* Adding a preference key means touching `ConfigManager` for the read, threading the value to
+  the code that uses it, and — if the Prefs tab edits it — adding it to `HelperPreferencePolicy`
+  and `ManagementDetector` too. A key that is read but never consumed is a bug; update
+  [Preferences](Preferences) with any new key.
+* Anything root reads back from disk goes through `FileTrust`, so a file another account could
+  have written is never acted on.
 
 ## Branches and pull requests
 
@@ -117,11 +134,14 @@ scheme. Do not tag as part of a feature pull request.
 Provisioning failures are almost always diagnosable from the run log, so include it. A good
 report has:
 
-* **The installed version**, read from the bundle rather than from `--version`, which reports
-  the current time rather than the build:
+* **The installed version** and **the last run's summary**:
 
   ```bash
-  defaults read /Applications/Utilities/BootstrapMate.app/Contents/Info CFBundleShortVersionString
+  managedbootstrapinstall --version
+  ```
+
+  ```bash
+  managedbootstrapinstall --last-run
   ```
 
 * **The macOS version and architecture** of the affected Mac, and whether the run happened
@@ -144,8 +164,8 @@ manifest URLs with `https://example.com/` equivalents, and remove serial numbers
 and Team IDs. The log's structure is what matters, not the values.
 
 Check [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas) first. Several behaviours that
-look like bugs are known and documented there, including preference keys that are read but
-never acted on, and a missing LaunchDaemon plist after a completed run.
+look like bugs are known and documented there, including boolean preferences the CLI overrides,
+and a missing LaunchDaemon plist after a completed run.
 
 ## See also
 

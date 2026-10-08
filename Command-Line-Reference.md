@@ -7,15 +7,20 @@ everything comes from the profile instead — see [Preferences](Preferences).
 
 The command is a single flat command. There are no subcommands.
 
-On an installed Mac the binary is at:
+On an installed Mac the binary is on `PATH` at:
 
 ```
-/usr/local/bootstrapmate/managedbootstrapinstall
+/usr/local/bin/managedbootstrapinstall
 ```
 
 That is a symlink to the copy inside the app bundle, at
-`/Applications/Utilities/BootstrapMate.app/Contents/MacOS/managedbootstrapinstall`. It installs
-packages and runs scripts as root, so it must be run as root.
+`/Applications/Utilities/Managed Bootstrap Install.app/Contents/MacOS/managedbootstrapinstall`.
+A second symlink at `/usr/local/bootstrapmate/managedbootstrapinstall` points at the same file.
+The tool installs packages and runs scripts as root, so a run must be started as root. Only
+`--last-run`, `--version` and `--help` work without it.
+
+The usage text printed by `--help` names the command `bootstrapmate`, the name of the build
+product; the installed file is `managedbootstrapinstall`.
 
 ## Flag summary
 
@@ -23,21 +28,22 @@ packages and runs scripts as root, so it must be run as root.
 |---|---|---|---|
 | `--jsonurl <string>` | Option | none | Manifest URL to load |
 | `--headers <string>` | Option | none | `Authorization` header value for downloads |
-| `--dry-run` | Flag | `false` | Suppresses downloads only; installs and scripts still run |
-| `--follow-redirects` | Flag | `false` | Has no effect |
+| `--dry-run` | Flag | `false` | Download and verify every item; install nothing, run no scripts |
+| `--follow-redirects`, `--no-follow-redirects` | Flag | the `followRedirects` preference, else on | Follow or refuse HTTP redirects |
 | `--userscript` | Flag | `false` | Run only userland scripts, then exit |
-| `--reboot` | Flag | `false` | Reboot after a successful run |
-| `--silent` | Flag | `false` | No console output |
-| `--verbose` | Flag | `false` | Verbose logging |
+| `--reboot` | Flag | `false` | Reboot after a successful provisioning run |
+| `--silent` | Flag | `false` | No console output, no dialog |
+| `--verbose` | Flag | `false` | Debug lines on the console, and the effective configuration |
 | `--no-dialog` | Flag | `false` | Disable the SwiftDialog window |
-| `--dialog-title <string>` | Option | none | Dialog title |
-| `--dialog-message <string>` | Option | none | Dialog message |
-| `--network-timeout <int>` | Option | `120` | Seconds to wait for network |
+| `--dialog-title <string>` | Option | the `dialogTitle` preference | Dialog title |
+| `--dialog-message <string>` | Option | the `dialogMessage` preference | Dialog message |
+| `--network-timeout <int>` | Option | the `networkTimeout` preference, else `120` | Seconds to wait for network |
 | `--reporting-url <string>` | Option | none | Endpoint to POST the run summary to |
 | `--no-verify-signature` | Flag | `false` | Skip package signature verification |
 | `--expected-team-id <string>` | Option | none | Require this Apple Team ID |
 | `--allow-unsigned` | Flag | `false` | Allow untrusted or unsigned packages |
-| `--version` | Flag | — | Print the version string and exit |
+| `--last-run` | Flag | `false` | Print the last run's summary as one line and exit |
+| `--version` | Flag | — | Print the installed build's version and exit |
 | `--help`, `-h` | Flag | — | Print usage and exit |
 
 ### `--jsonurl <string>`
@@ -62,33 +68,41 @@ at. Overrides the `headers` preference.
 * **Type**: Flag
 * **Default**: `false`
 
-Downloads nothing and installs nothing. Each item is logged as `[Dry Run] Would download
-<name>.` Useful for confirming a manifest parses and its stage layout is what you expect.
+Rehearses the manifest against a real Mac without changing it. Every item is downloaded and its
+hash checked, and every package's signature is checked, so a broken URL, a stale hash or an
+untrusted package fails the rehearsal. Nothing is installed, no script runs (the preflight
+included), nothing is added to the install ledger, and the run does not reboot, post a report,
+mark the Mac complete or remove its LaunchDaemon. Because the preflight does not run, a dry run
+always rehearses the provisioning path. Items are logged as `[Dry Run] Would install` or
+`[Dry Run] Would run` and recorded as skipped, and the session's run type is `dry-run`.
 
-### `--follow-redirects`
+### `--follow-redirects`, `--no-follow-redirects`
 
-* **Type**: Flag
-* **Default**: `false`
+* **Type**: Flag pair
+* **Default**: the `followRedirects` preference, which defaults to on
 
-**This flag has no effect.** The value is threaded through the download API, but no
-redirect-controlling delegate is installed, so redirects are followed either way. See
-[Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
+Redirects are followed by default, for the manifest and for every item. `--no-follow-redirects`
+refuses them: a redirected download then fails with the 3xx status and the address it pointed
+to, and the log names both. `--follow-redirects` turns following back on over a preference that
+refuses them. An item's own `followRedirects` field still overrides either for that item.
 
 ### `--userscript`
 
 * **Type**: Flag
 * **Default**: `false`
 
-Runs only the items of type `userscript` in the `userland` stage, then exits. Per-script
-failures are ignored, and this mode always exits 0.
+Runs only the items of type `userscript` in the `userland` stage, then exits. Invoked as root,
+each script runs as the console user; if no user is logged in, each script fails. The preflight
+does not run, so this mode is never throttled. Exits 0 when every script succeeded and 1 when any
+failed.
 
 ### `--reboot`
 
 * **Type**: Flag
 * **Default**: `false`
 
-Reboots the Mac five seconds after the run finishes, and only when the run succeeded. A failed
-run never reboots.
+Reboots the Mac five seconds after the run finishes, only when the run succeeded and was not a
+baseline run. A failed run, a baseline run and a dry run never reboot.
 
 ### `--silent`
 
@@ -105,41 +119,40 @@ unaffected.
 
 Writes debug-level lines to the console, and makes BootstrapMate log the effective
 configuration under `Current Configuration:` near the start of the run. This is the fastest way
-to see which manifest URL and which security settings a Mac actually resolved.
+to see which manifest URL and which security settings a Mac actually resolved. The settings app
+adds this flag to every run it starts.
 
 ### `--no-dialog`
 
 * **Type**: Flag
 * **Default**: `false`
 
-Runs headless, with no SwiftDialog progress window. The dialog is also skipped automatically
-when SwiftDialog is not installed at `/usr/local/bin/dialog`.
+Runs headless, with no SwiftDialog progress window, whatever the `enableDialog` preference says.
+The dialog is also skipped automatically when SwiftDialog is not installed at
+`/usr/local/bin/dialog`, and on skip and baseline runs.
 
 ### `--dialog-title <string>`
 
 * **Type**: String
-* **Default**: none, so the built-in `Setting up your Mac` is used
+* **Default**: the `dialogTitle` preference, else `Setting up your Mac`
 
-Sets the title of the progress window. This is the only way to change the title; the
-`dialogTitle` preference is not consulted.
+Sets the title of the progress window, overriding the preference.
 
 ### `--dialog-message <string>`
 
 * **Type**: String
-* **Default**: none, so the built-in `Please wait while we configure your device...` is used
+* **Default**: the `dialogMessage` preference, else `Please wait while we configure your device...`
 
-Sets the message shown under the title. As with the title, the matching preference is not
-consulted.
+Sets the message shown under the title, overriding the preference.
 
 ### `--network-timeout <int>`
 
 * **Type**: Int
-* **Default**: `120`
+* **Default**: the `networkTimeout` preference, else `120`
 
 How many seconds to wait for a satisfied network path before continuing. On timeout
 BootstrapMate performs one DNS resolution as a last check, logs `Network check timed out -
-proceeding anyway`, and carries on regardless. The wait is never fatal. This option is also the
-only source of the timeout; the `networkTimeout` preference is not consulted.
+proceeding anyway`, and carries on regardless. The wait is never fatal.
 
 ### `--reporting-url <string>`
 
@@ -176,17 +189,31 @@ Allows a package with no signature, or one macOS does not trust, to install. Whe
 flag does not force the opposite — the preference decides. It never overrides a Team ID
 mismatch.
 
+### `--last-run`
+
+* **Type**: Flag
+* **Default**: `false`
+
+Prints the record in `/Library/Managed Bootstrap/last-run.json` as one line of at most 1000
+bytes and exits 0, without starting a session, so it is safe to call while a run is going. The
+line is suited to an MDM custom attribute or a script result:
+
+```
+2026-10-04T19:15Z provisioning partial_failure v2026.10.04.1200 installed=1 skipped=0 failed=1: Agent: Download failed
+```
+
+The fields are the end time (or the start time while a run is going) in UTC to the minute, the
+run type, the status, the version, the item counts, and each failed item with its error. It
+prints `no run recorded` when there is no file. See [Logging and Reporting](Logging-and-Reporting).
+
 ### `--version`
 
 * **Type**: Flag
 
-Prints a version string and exits. Note that this string is generated at the moment it is
-read, not at build time, so it reflects the current date and time rather than the build you
-installed. To find the real installed version, read the app bundle instead:
-
-```
-defaults read /Applications/Utilities/BootstrapMate.app/Contents/Info CFBundleShortVersionString
-```
+Prints the installed build's version, `YYYY.MM.DD.HHMM`, and exits. The value is read from the
+app bundle's `Info.plist` (`CFBundleShortVersionString` joined to `CFBundleVersion`), following
+the `/usr/local/bin` symlink to the bundle. A binary run outside a bundle prints the version
+stamped in at build time, or `dev` for a plain `swift build`.
 
 ### `--help`, `-h`
 
@@ -198,49 +225,61 @@ Prints usage and exits.
 
 | Code | Meaning |
 |---|---|
-| `0` | All stages completed, or the preflight script exited 0 and the run was deliberately skipped, or `--userscript` mode finished |
-| `1` | The manifest could not be downloaded or decoded; or no manifest URL was configured; or a stage failed; or the process received `SIGTERM` |
+| `0` | All stages completed; or the preflight chose skip; or a baseline was throttled; or `--userscript` mode finished with every script succeeding; or another run already holds the lock; or `--last-run`, `--version` or `--help` |
+| `1` | The manifest could not be downloaded or decoded; or no manifest URL was configured; or a stage failed (including an expired userland login wait); or a `--userscript` script failed; or the process received `SIGTERM` |
 
-There are no other exit codes. A failed item inside the setup assistant stage is recorded but
-does not by itself abort the run, though it does make the run report as failed.
+There are no other exit codes. A failed item inside a stage is recorded but does not by itself
+abort the run, though it does make the run exit 1.
 
 ## Examples
 
-Check which build is installed. Use the bundle version, not `--version`, for the reason given
-above.
+Check which build is installed.
 
 ```
-defaults read /Applications/Utilities/BootstrapMate.app/Contents/Info CFBundleShortVersionString
+managedbootstrapinstall --version
+```
+
+Read how the last run ended.
+
+```
+managedbootstrapinstall --last-run
 ```
 
 Run a manifest by hand.
 
 ```
-sudo /usr/local/bootstrapmate/managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json
+sudo managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json
 ```
 
-Validate a manifest without touching the Mac: verbose, headless, and installing nothing.
+Rehearse a manifest without touching the Mac: verbose, headless, downloading and verifying but
+installing nothing.
 
 ```
-sudo /usr/local/bootstrapmate/managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json --verbose --dry-run --no-dialog
+sudo managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json --verbose --dry-run --no-dialog
 ```
 
 Run a manifest served from an origin that requires an `Authorization` header.
 
 ```
-sudo /usr/local/bootstrapmate/managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json --headers "Bearer YOUR_AUTH_TOKEN_HERE"
+sudo managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json --headers "Bearer YOUR_AUTH_TOKEN_HERE"
 ```
 
 Enforce a signer for every package in the run, and report the result to a collector.
 
 ```
-sudo /usr/local/bootstrapmate/managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json --expected-team-id AB12CD34EF --reporting-url https://example.com/bootstrap/report
+sudo managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json --expected-team-id AB12CD34EF --reporting-url https://example.com/bootstrap/report
 ```
 
-Re-run only the userland scripts on a Mac that is already provisioned.
+Refuse HTTP redirects for the manifest and every item.
 
 ```
-sudo /usr/local/bootstrapmate/managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json --userscript --verbose
+sudo managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json --no-follow-redirects
+```
+
+Re-run only the userland scripts, as the logged-in user, on a Mac that is already provisioned.
+
+```
+sudo managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json --userscript --verbose
 ```
 
 ## See also

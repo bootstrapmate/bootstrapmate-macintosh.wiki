@@ -86,29 +86,50 @@ the run.
 
 Every manifest item requires a `hash`: a lowercase hex SHA-256 of the file. BootstrapMate
 computes the digest in chunks and compares it after each download attempt, retrying up to
-`retries` times with `retrywait` seconds between attempts. When the digest still does not match
-it logs `All retries failed for <path>.` and the item fails.
+`retries` attempts (at most 5) with `retrywait` seconds between attempts (at most 60). When the
+digest still does not match it logs `All retries failed for <path>.` and the item fails.
 
-Two consequences are worth knowing. First, if the file is already on disk with a matching hash
-the download is skipped entirely — `Already have valid file: <path>. Skipping re-download.` —
-so changing a payload without changing its hash in the manifest means the change never reaches
-a Mac that already has the old file. Second, HTTP status codes are never inspected: a 404 error
-page is written to the destination path and then fails the hash check, so a misconfigured host
-usually surfaces as `Hash mismatch`, not as a 404.
+If the file is already on disk, root-owned and with a matching hash, the download is skipped
+entirely — `Already have valid file: <path>. Skipping re-download.` — so changing a payload
+without changing its hash in the manifest means the change never reaches a Mac that already has
+the old file. A non-2xx response fails the download before anything is written, and is logged
+with its status and the URL, so a misconfigured host surfaces as an HTTP error rather than as a
+hash mismatch.
+
+## Files root acts on
+
+BootstrapMate runs as root, so it acts only on files no other account could have written.
+`/Library/Managed Bootstrap` and everything in it — the cache, logs, `installed.json`,
+`last-run.json`, `baseline.json` — are `root:wheel` and writable by root alone: the package
+postinstall sets this on install, and every run checks and repairs the directories before it
+starts.
+
+* A state file that is not a regular root-owned file, writable by root alone, in a directory
+  only root can write, is ignored. Ignoring state can only make a run do more: an ignored ledger
+  means packages are reinstalled, an ignored baseline record means the throttle does not apply.
+* A cached payload at an item's `file` path that fails the same check is discarded and
+  downloaded again, so another account cannot plant a file that root then installs or runs.
+* A payload is never written into a directory another account can write. The download fails
+  with `Refusing to download <path>: <dir> is not a root-owned directory that only root can
+  write`. Downloads replace whatever is at the path, including a symlink, rather than writing
+  through it.
+* The force file named by `forceRunFile` counts only when it is owned by root, in a directory
+  only root can write.
 
 ## What is not verified
 
 Be clear about the boundaries of the checks above.
 
 * **Scripts are never signature-checked.** Items of type `rootscript` and `userscript` are
-  verified by SHA-256 only, then executed. A `rootscript` runs as root. Items of type
-  `userscript` also run as root, in the daemon context, not as the logged-in user.
+  verified by SHA-256 only, then executed. A `rootscript` runs as root; a `userscript` runs as
+  the logged-in console user.
 * **The manifest itself is not signed or hash-checked.** There is no signature over the
   manifest and no pinned digest for it.
 * **The `Authorization` header is not scoped to a host.** The configured header is attached to
   the manifest request and to every payload download in the manifest, whatever host the URL
   names. A manifest that points an item at a third-party host sends your credential there.
-* **HTTP responses are not inspected for status.** See above.
+* **Redirects are followed by default.** Set `followRedirects` to `false` to refuse them, for
+  the run or per item; see [Serving Manifests and Packages](Serving-Manifests-and-Packages).
 * **There is no certificate pinning** on the manifest or payload requests.
 
 ## Transport
@@ -119,14 +140,17 @@ plaintext manifest hands complete control of the Mac to anyone on the path. Payl
 verification cannot make up for it, because the attacker who rewrites the manifest also
 rewrites the hashes. See [Serving Manifests and Packages](Serving-Manifests-and-Packages).
 
-## The bundled helper's Team ID placeholder
+## The settings app's helper
 
-The privileged XPC helper in this repository validates its clients against a hardcoded
-placeholder Team ID, `TEAMID0000`. Because no real signed build carries that Team ID, the
-helper refuses every connection as shipped, and the graphical app reports that it has no
-connection to the helper. The CLI, which is what runs during enrollment, is unaffected — it does
-not use the helper. If you intend to use the app, edit that requirement to your own Team ID and
-build from source. See [Building and Signing](Building-and-Signing).
+The privileged XPC helper that the settings app uses accepts a connection only from a client
+signed by the same Apple Team ID as the helper itself, and the system rechecks that requirement
+on every message, so a recycled process ID cannot impersonate the app. An unsigned or ad-hoc
+signed helper — such as the one in the package published by this repository's release workflow —
+has no Team ID and refuses every connection, so the app reports the helper as unavailable until
+the bundle is signed. The helper writes only the preference keys the Prefs tab edits, only in the
+`com.github.bootstrapmate` domain, only with the expected type, and never a key a configuration
+profile forces. The CLI, which is what runs during enrollment, does not use the helper. See
+[Managed Bootstrap Install App](Managed-Bootstrap-Install-App).
 
 ## See also
 

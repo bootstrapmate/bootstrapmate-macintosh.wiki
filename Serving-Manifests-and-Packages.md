@@ -1,8 +1,8 @@
 # Serving Manifests and Packages
 
 BootstrapMate needs one manifest URL and one URL per payload, all reachable from a Mac that is
-still inside Setup Assistant. This page covers what the host has to do, what BootstrapMate does
-and does not check about the response, and how to prove a host is serving correctly before you
+still inside Setup Assistant. This page covers what the host has to do, what BootstrapMate checks
+about the response, and how to prove a host is serving correctly before you
 point a fleet at it.
 
 ## URL requirements
@@ -20,6 +20,11 @@ and YAML second. Query parameters do not interfere with that detection, so a sig
 Payload URLs have no extension requirement. Each item's `file` field decides where the bytes
 land on disk, and the `hash` field decides whether they are accepted.
 
+Any response outside 200–299 fails the request before anything is written. For a payload the log
+shows `Download failed: HTTP <code> for <url>`, and a 401 or 403 adds that the origin is private
+and the request carried no valid `Authorization` header. The attempt counts against the item's
+`retries`. For the manifest, the run ends with exit 1.
+
 ## HTTPS
 
 Serve everything over HTTPS. Nothing in the tool enforces it, and there is no certificate
@@ -29,15 +34,19 @@ root, so a manifest fetched in plaintext is an open invitation. See
 
 ## Redirects
 
-Redirects are always followed, on the manifest and on payloads alike. The
-`--follow-redirects` flag and the matching `followRedirects` preference and manifest field are
-read but have no effect in either direction, so you cannot turn redirect-following off. See
-[Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
+Redirects are followed by default, on the manifest and on payloads alike. Set the
+`followRedirects` preference to `false`, or pass `--no-follow-redirects`, to refuse them: a
+redirected request then fails with the 3xx status, and the log names the address the redirect
+pointed to, instead of fetching from wherever it leads. An item's own `followRedirects` field
+overrides the run-wide setting for that item, in either direction. See
+[Preferences](Preferences).
 
-Two things follow from that. A host that redirects `https://example.com/bootstrap/manifest` to
-`https://example.com/bootstrap/manifest.json` works, but the parser sees the *requested* URL,
-not the final one, so the extension on the URL you configure is the one that matters. And a
-redirect to a different origin is followed silently, taking the `Authorization` header with it.
+Two things follow when redirects are followed. A host that redirects
+`https://example.com/bootstrap/manifest` to `https://example.com/bootstrap/manifest.json`
+works, but the parser sees the *requested* URL, not the final one, so the extension on the URL
+you configure is the one that matters. And a redirect to a different origin is followed
+silently, taking the `Authorization` header with it. Refuse redirects for any item whose host
+should not see your credential.
 
 ## Authentication and custom headers
 
@@ -75,8 +84,8 @@ manifest on the CDN whenever you publish a new one, or serve the manifest from t
 only the payloads from the CDN.
 
 If the origin is private and access is granted by a rewritten header or a signed URL at the
-edge, remember that BootstrapMate sends only the one `Authorization` value and follows every
-redirect. A CDN rule that swaps an inbound header for an origin credential is compatible with
+edge, remember that BootstrapMate sends only the one `Authorization` value and, unless told
+otherwise, follows redirects. A CDN rule that swaps an inbound header for an origin credential is compatible with
 that; a scheme that needs a second header, or a challenge-response, is not.
 
 Two operational constraints are worth planning around. Each payload is downloaded into memory
@@ -123,10 +132,12 @@ mismatch a Mac will hit.
 curl -sSL -H "Authorization: Bearer YOUR_AUTH_TOKEN_HERE" -o /tmp/Example-1.0.pkg https://example.com/bootstrap/payloads/Example-1.0.pkg && shasum -a 256 /tmp/Example-1.0.pkg
 ```
 
-Then run the whole thing end to end without changing the Mac.
+Then run the whole thing end to end without changing the Mac. A dry run downloads every
+payload with the real configuration and checks every hash and package signature, and installs
+nothing.
 
 ```
-sudo /usr/local/bootstrapmate/managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json --verbose --dry-run --no-dialog
+sudo managedbootstrapinstall --jsonurl https://example.com/bootstrap/manifest.json --verbose --dry-run --no-dialog
 ```
 
 ## Checklist

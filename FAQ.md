@@ -10,17 +10,18 @@ BootstrapMate is a Swift tool descended from an InstallApplications migration, a
 keeps the vocabulary: the same three stages (`preflight`, `setupassistant`, `userland`),
 the same item types, and the same key names for `hash`, `packageid`, `version`, `retries`,
 `retrywait` and `donotwait`. What it adds is package signature verification with
-`expectedTeamID` and `allowUnsigned`, YAML manifests alongside JSON, a SwiftDialog
-progress window, per-phase status files and an optional run-summary POST. The most
-important difference in practice is spelling: manifest keys decode against Swift property
-names, so it is `skipIf` and `followRedirects` in camelCase, not `skip_if`.
+`expectedTeamID` and `allowUnsigned`, YAML manifests alongside JSON, a baseline mode for
+in-use Macs, a SwiftDialog progress window, per-run session logs and a last-run summary,
+an optional run-summary POST, and a settings app. The most important difference in practice
+is spelling: manifest keys decode against Swift property names, so it is `skipIf` and
+`followRedirects` in camelCase, not `skip_if`.
 
 ## Does it replace Munki?
 
-No. BootstrapMate runs once, installs what the manifest lists, and deletes its own
-LaunchDaemon. It has no schedule, no check-in, no concept of uninstalling software and no
-awareness of what should be on the Mac tomorrow. The intended shape is that its manifest
-installs and configures Munki, and Munki manages the machine from then on. See
+No. BootstrapMate installs what the manifest lists and deletes its own LaunchDaemon. It has
+no schedule of its own, no check-in, no concept of uninstalling software and no awareness of
+what should be on the Mac tomorrow. The intended shape is that its manifest installs and
+configures Munki, and Munki manages the machine from then on. See
 [Handoff to Munki](Handoff-to-Munki).
 
 ## Does BootstrapMate do the Munki handoff for me?
@@ -31,14 +32,21 @@ author as ordinary manifest items, typically a `package` followed by a `rootscri
 `setupassistant` stage. That is deliberate; it is also why nothing in the tool will warn
 you if you forget.
 
+## Can it keep already-provisioned Macs up to date?
+
+For the tooling in its own manifest, yes. Have your preflight exit 2 on a Mac that is already
+provisioned, and the run refreshes `setupassistant` items with no dialog, no `userland` and no
+reboot, skipping packages already at the manifest's version or already installed by
+BootstrapMate. A throttle keeps baselines at least six days apart by default. Something still has
+to start the run — a package reinstall or your MDM's schedule. See [Baseline Mode](Baseline-Mode).
+
 ## What happens if the network is down?
 
-The run waits for a usable network path for up to `--network-timeout` seconds (default
-120), then does one DNS check as a last resort, then continues regardless. A network
-timeout is never fatal on its own — you get
+The run waits for a usable network path for up to `--network-timeout` seconds, or the
+`networkTimeout` preference (default 120), then does one DNS check as a last resort, then
+continues regardless. A network timeout is never fatal on its own — you get
 `Network check timed out - proceeding anyway` in the log, and the failure surfaces later as
-download failures. Note that setting `networkTimeout` in a configuration profile has no
-effect; only the CLI option is honoured.
+download failures.
 
 ## What happens if a package fails?
 
@@ -50,42 +58,48 @@ retry on an install failure; `retries` and `retrywait` govern downloads only.
 
 ## Can items run as the logged-in user?
 
-Not today. `userland` items wait for a real console user to appear before running, but
-`userscript` items are executed as root in the daemon process just like `rootscript` items.
-The routine that would run a script as the console user exists in the source and is never
-called. If an item needs to act on the current user, it has to determine and switch to that
-user itself. This one catches people out; it is also listed on
-[Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
+Yes. `userscript` items in `userland` run as the console user, through `launchctl asuser` and
+`sudo -u`, so they get that user's home directory and defaults domain. `rootscript` items run as
+root wherever they are. A `userscript` with no console user to run as fails rather than falling
+back to root. See [Item Types](Item-Types).
 
 ## Can it run more than once?
 
-The CLI can be run by hand as often as you like. The unattended daemon cannot: cleanup at
-the end of every run — including a run that preflight skipped — deletes
-`/Library/LaunchDaemons/com.github.bootstrapmate.plist` and boots the job out. To get
-another unattended run, reinstall the package or lay the plist back down and
-`launchctl load -w` it. A missing plist is the normal state of a Mac that has already
-provisioned, not a fault.
+The CLI can be run by hand as often as you like, one run at a time. The unattended daemon
+cannot: cleanup at the end of every run — including a run that preflight skipped — deletes
+`/Library/LaunchDaemons/com.github.bootstrapmate.plist` and boots the job out. To get another
+unattended run, reinstall the package or have your MDM run the CLI. A missing plist is the normal
+state of a Mac that has already provisioned, not a fault.
 
 ## Is a second run safe if the first one half-completed?
 
-Broadly yes, but by re-doing work rather than by resuming it. There is no state machine:
-every run starts from scratch with a new run id. Files whose SHA-256 already matches are
-not re-downloaded, and a `package` with both `packageid` and `version` set is skipped when
-`pkgutil` already reports that receipt at that version or newer. Anything without those
-two keys will be installed again.
+Broadly yes, but by re-doing work rather than by resuming it. Every run starts from the top
+with a new run id, and the interrupted one is recorded as `interrupted`. Files whose SHA-256
+already matches are not re-downloaded, and a `package` with both `packageid` and `version` set is
+skipped when `pkgutil` already reports that receipt at that version or newer. Anything without
+those two keys will be installed again, except in a baseline run, where the install ledger skips a
+package file BootstrapMate already installed.
 
 ## How do I tell what version is installed?
 
-Not from `--version`. The version string the CLI prints — and the one in the log header,
-the reporting payload and the `User-Agent` — is generated from the clock when it is first
-read at runtime, so it reports the current time rather than the build. Ask the installed
-bundle instead:
+Ask the CLI:
 
 ```
-defaults read /Applications/Utilities/BootstrapMate.app/Contents/Info CFBundleShortVersionString
+managedbootstrapinstall --version
 ```
 
-`pkgutil --pkg-info com.github.bootstrapmate` gives the version of the package receipt.
+It reads the app bundle's version, the same value the log header, `session.json`,
+`last-run.json` and the report carry. `pkgutil --pkg-info com.github.bootstrapmate` gives the
+version of the package receipt.
+
+## How do I see how the last run went without reading logs?
+
+```
+managedbootstrapinstall --last-run
+```
+
+One line with the time, run type, status, version and item counts, plus each failed item and its
+error. It is designed to be an MDM custom attribute. See [Logging and Reporting](Logging-and-Reporting).
 
 ## Are unsigned packages allowed?
 
@@ -100,46 +114,51 @@ control. See [Security and Package Verification](Security-and-Package-Verificati
 
 ## What happens if nobody ever logs in?
 
-The run stops in the `userland` stage and stays there. The wait for a console user is a
-poll loop with **no timeout**, so a Mac left at the login window will sit with the dialog
-reading "Waiting for user to log in..." indefinitely, and the run will never reach its
-reporting or cleanup steps. If your Macs may never see an interactive login, put the work
-in `setupassistant` instead.
+The `userland` stage waits up to `userlandLoginTimeout` seconds (default 3600) for a console
+user. After that it records the stage and its items as skipped, and the run finishes, reports and
+removes its LaunchDaemon, ending unsuccessful. Set the timeout to `0` to wait forever. If your
+Macs may never see an interactive login, put the work in `setupassistant` instead.
 
 ## Do I need SwiftDialog?
 
-No. BootstrapMate checks for `/usr/local/bin/dialog` at startup; if it is not there it logs
-that it is running in headless mode and every dialog call becomes a no-op. The run proceeds
-identically either way. You can also suppress the window explicitly with `--no-dialog` or
-`--silent`. Note that the dialog-related preferences — `enableDialog`, `dialogIcon`,
-`blurScreen`, and the title and message keys — are read from the profile but never reach
-the dialog; only the corresponding CLI flags do anything.
+No. BootstrapMate checks for `/usr/local/bin/dialog`; if it is not there the run is headless and
+every dialog call becomes a no-op. The run proceeds identically either way. You can also suppress
+the window with the `enableDialog` preference, `--no-dialog` or `--silent`. The title, message,
+icon and screen blur come from the `dialogTitle`, `dialogMessage`, `dialogIcon` and `blurScreen`
+preferences, with `--dialog-title` and `--dialog-message` overriding the first two. Skip and
+baseline runs never show a window.
 
 ## Can I put the manifest behind authentication?
 
-Yes. A complete header value passed as `--headers` (or set as `authorizationHeader` in the
-profile) is sent on the manifest fetch and on every item download. Bear in mind that HTTP
-status codes are not inspected on downloads, so an authentication failure returns a body
-that gets written to the destination path and then fails the hash check — a hash mismatch
-is frequently an auth or URL problem. See
+Yes. A complete header value passed as `--headers` (or set as `headers` in the profile) is sent
+on the manifest fetch and on every item download. A 401 or 403 fails the download and the log
+says the origin is private and the request carried no valid `Authorization` header. See
 [Serving Manifests and Packages](Serving-Manifests-and-Packages).
 
 ## Does it clean up what it downloaded?
 
-No. Every item is written to the absolute path in its `file` key and left there; the
-cache-cleaning routine in the source is never called. Choose `file` paths you are content
-to leave on the disk, or remove them yourself from a late manifest item.
+Only if you ask. With `retainCache` at its default of `true`, payloads stay where each item's
+`file` put them, so a later run finds them already present. Set `retainCache` to `false` and a
+successful run empties `/Library/Managed Bootstrap/cache`. Files outside that directory are never
+removed.
 
 ## What macOS versions does it run on?
 
-The shipping bundle declares a deployment target of macOS 13.0, and the README says macOS
-13.0 or later, but the Swift package manifest requires macOS 15 to build. Treat 13.0 as the
-floor for running an already-built package and 15 as the floor for building from source, and
-test on the oldest OS you actually deploy.
+macOS 14 or later. The floor is the same in `Package.swift`, the bundle's
+`LSMinimumSystemVersion` and the package's preinstall script, which refuses the install on an
+older Mac. Nothing needs macOS 15.
+
+## What is the settings app for?
+
+Editing BootstrapMate's machine-level preferences, starting a run and watching it, and reading
+past runs, without a terminal. It runs as the logged-in user and uses a privileged helper for the
+parts that need root. Enrollment does not need it. See
+[Managed Bootstrap Install App](Managed-Bootstrap-Install-App).
 
 ## See also
 
 * [How It Works](How-It-Works)
+* [Baseline Mode](Baseline-Mode)
 * [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas)
 * [Manifest Reference](Manifest-Reference)
 * [Handoff to Munki](Handoff-to-Munki)

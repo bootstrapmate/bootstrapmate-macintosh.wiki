@@ -47,8 +47,8 @@ What does **not** exist:
 Three waits at the top of every run absorb this timing, and **none of them is fatal**. Each
 logs and continues:
 
-1. **Network.** A path monitor waits up to `--network-timeout` seconds (default 120) for a
-   satisfied path. On timeout it does one synchronous DNS resolution as a last check, then
+1. **Network.** A path monitor waits for a satisfied path, for `--network-timeout` seconds if
+   passed, else the `networkTimeout` preference (default 120). On timeout it does one synchronous DNS resolution as a last check, then
    logs either `Network is available` or
    `Network check timed out - proceeding anyway`.
 2. **Data volume.** If `/Library/Managed Bootstrap` is not writable, it polls `/Library` once
@@ -64,22 +64,25 @@ logs and continues:
 
 * **Nothing in `preflight` or `setupassistant` may assume a user.** No `~`, no user defaults,
   no GUI, no Dock manipulation. Work that needs a user belongs in `userland`.
-* **The `userland` stage blocks until somebody logs in.** BootstrapMate polls every two
+* **The `userland` stage waits for somebody to log in.** BootstrapMate polls every two
   seconds for a console user that is not `loginwindow`, `_mbsetupuser`, `root`, and does not
-  begin with an underscore. There is **no timeout** on this wait — on a Mac that is never
-  logged into, the run sits there. See
-  [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
-* **`userscript` items run as root in the daemon context, not as the console user.** Do not
-  write a userland script that expects to be the user; derive the console user inside the
-  script instead. This is covered in
-  [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
+  begin with an underscore, for up to `userlandLoginTimeout` seconds (default 3600). On a Mac
+  that is never logged into, the stage is then skipped and the run finishes, reports and cleans
+  up. Set the timeout to `0` to wait forever.
+* **`userscript` items run as the console user** once one has logged in, through
+  `launchctl asuser` and `sudo -u`. `rootscript` items in `userland` still run as root.
 * **A failed `setupassistant` item does not abort the run.** Failures are recorded, and the
   remaining items still run, because a single bad package must not strand provisioning.
-* **`preflight` is the escape hatch.** Exactly one `rootscript` is honoured there. Exit 0 and
-  the entire bootstrap is skipped and the daemon torn down; exit greater than zero and the run
-  continues.
-* **The device may reboot out from under you.** There is no resume state. See
-  [Stages](Stages) for what each phase is for and what re-running costs.
+* **`preflight` is the escape hatch.** Every `rootscript` there runs in order. Exit 0 and the
+  entire bootstrap is skipped and the daemon torn down; exit 2 and the Mac gets a baseline
+  refresh with no dialog and no `userland`; any other positive exit and the run continues. See
+  [Baseline Mode](Baseline-Mode).
+* **No window until the run is provisioning.** The SwiftDialog window opens only after the
+  preflight has chosen provision, so skip and baseline runs never show one.
+* **The device may reboot out from under you.** There is no resume inside a run. A restart
+  sends SIGTERM, which closes the session as `interrupted`; a run killed outright is marked
+  `interrupted` by the next run. See [Stages](Stages) for what each phase is for and what
+  re-running costs.
 
 ## The Windows equivalent
 

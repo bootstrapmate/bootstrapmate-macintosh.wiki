@@ -1,22 +1,26 @@
 # Conditions and Skipping
 
-BootstrapMate has one conditional key, `skipIf`, and it gates on processor architecture and
-nothing else. This page covers what it accepts, how a skipped item is reported, and the
-defect you need to know about before you put it in a production manifest.
+BootstrapMate has one conditional manifest key, `skipIf`, and it gates on processor
+architecture and nothing else. This page covers what it accepts, the other ways an item or a
+whole run is passed over, and how each is reported.
 
 ## What can be conditional
 
-`skipIf` is the only condition in the schema. There is no OS-version check, no model check,
-no hostname or site check, no dependency between items, and no `required` flag. Items in a
-stage always run in array order and each is attempted independently.
+`skipIf` is the only per-item condition in the schema. There is no OS-version check, no model
+check, no hostname or site check, no dependency between items, and no `required` flag. Items in
+a stage always run in array order and each is attempted independently.
 
-The other ways an item can be passed over are not conditions you author:
+The other ways work is passed over are not conditions you write on an item:
 
 * A `package` whose `packageid` and `version` show a new-enough receipt is skipped as
   already installed.
-* Any item whose payload already exists at `file` with a matching `hash` skips only the
-  *download*, then still installs or runs.
-* A `preflight` script exiting 0 skips both remaining stages — see [Stages](Stages).
+* In a baseline run, a `package` whose hash is in the install ledger is skipped, and a
+  `setupassistant` item with `"baseline": false` is left out. See [Baseline Mode](Baseline-Mode).
+* Any item whose payload already exists at `file`, root-owned and with a matching `hash`, skips
+  only the *download*, then still installs or runs.
+* A `preflight` script exiting 0 skips both remaining stages; exiting 2 skips `userland`. See
+  [Stages](Stages).
+* An expired `userlandLoginTimeout` skips every `userland` item.
 
 ## How `skipIf` is evaluated
 
@@ -33,7 +37,7 @@ means excluding Intel:
 
 ```json
 {
-  "file": "/Library/Application Support/BootstrapMate/rosetta-setup.sh",
+  "file": "/Library/Managed Bootstrap/cache/rosetta-setup.sh",
   "hash": "0000000000000000000000000000000000000000000000000000000000000000",
   "url": "https://example.com/bootstrap/scripts/rosetta-setup.sh",
   "name": "Apple Silicon Only",
@@ -47,23 +51,10 @@ Matching is by substring, so `arm64`, `arm`, `apple_silicon` are equivalent, as 
 string, a typo — matches nothing and the item runs everywhere. There is no error for an
 unrecognised value.
 
-## The download side-effect
-
-`skipIf` is evaluated in two separate places, and they disagree. The stage loop uses the
-table above to skip the item. The downloader uses the *opposite* sense, and returns early —
-reporting success without fetching anything — on the architecture where the item is meant
-to run.
-
-The practical consequence: **an item carrying `skipIf` never downloads its payload.** On
-the named architecture it is skipped, correctly. On the other architecture it is not
-skipped, but its payload is never fetched, so the install or script step then acts on a
-file that is not there and the item fails. It only succeeds if the file already happens to
-exist at `file` with a matching hash from an earlier run.
-
-Until that is resolved, express architecture differences another way: serve a different
-manifest URL per architecture, or make the item a `rootscript` that checks
-`/usr/bin/uname -m` itself and exits 0 when there is nothing to do. See
-[Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
+The same rule is applied by the stage loop and by the downloader, so a skipped item is never
+downloaded, and an item on the architecture it is meant for is downloaded and run normally.
+`skipIf` works in `preflight` too: a preflight script skipped by it is passed over and the next
+one runs.
 
 ## How a skip is reported
 
@@ -81,8 +72,9 @@ already-installed package shows the already-installed status instead. Skipped it
 count towards the dialog's total item count, so the progress bar reflects a total that
 includes work that was never attempted.
 
-There is no line in the reported run summary identifying which items were skipped — the
-summary is per-stage, not per-item. The log is the only per-item record. See
+Every skipped item is recorded with `"result": "skipped"` in
+`/Library/Managed Bootstrap/last-run.json`, and counted in the `skipped=` field of
+`managedbootstrapinstall --last-run`. The reporting POST is per phase, not per item. See
 [Logging and Reporting](Logging-and-Reporting).
 
 ## See also
@@ -90,5 +82,5 @@ summary is per-stage, not per-item. The log is the only per-item record. See
 * [Manifest Reference](Manifest-Reference)
 * [Item Types](Item-Types)
 * [Stages](Stages)
-* [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas)
+* [Baseline Mode](Baseline-Mode)
 * [Example Manifests](Example-Manifests)
