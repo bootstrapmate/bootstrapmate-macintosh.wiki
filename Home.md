@@ -50,6 +50,15 @@ platforms differ — Setup Assistant versus the Enrollment Status Page (ESP), Mu
 Cimian as the handoff target — so check the macOS page before assuming the two are
 identical.
 
+## Related projects
+
+The ReportMate macOS client, documented at
+https://github.com/reportmate/reportmate-client-mac/wiki, surveys
+`/Library/Managed Bootstrap/logs` and reads the `com.github.bootstrapmate` package receipt in its
+management module, so a fleet running both shows each Mac's BootstrapMate version, latest session
+and log tails in ReportMate. BootstrapMate's own run-summary POST is vendor-neutral and needs no
+particular collector; see [Logging and Reporting](Logging-and-Reporting).
+
 ## Getting help
 
 Bug reports, questions and feature requests go to GitHub Issues on this repository. When

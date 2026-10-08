@@ -242,8 +242,9 @@ timeline is implied.
 `userscriptOnly`, `silentMode` and `verboseMode` are read from the profile, but the CLI then
 writes its own flag value for each of them whether or not the flag was passed. Consequence: on the
 LaunchDaemon-driven run, which passes no flags, all five are `false` whatever the profile says.
-Use `--reboot`, `--dry-run`, `--userscript`, `--silent` and `--verbose` instead. The settings app
-is unaffected, because it passes the flags itself.
+Use `--reboot`, `--dry-run`, `--userscript`, `--silent` and `--verbose` instead. Runs started from
+the settings app pass `--reboot`, `--silent` and `--dry-run` from its toggles and always pass
+`--verbose`, but never `--userscript`.
 
 **The per-phase status plist is replaced on success.** After a successful run,
 `/Library/Preferences/com.github.bootstrapmate.plist` is overwritten with only
@@ -251,6 +252,15 @@ is unaffected, because it passes the flags itself.
 and `LastError` are unavailable there after a success — you have `status.json`, `last-run.json`
 and the run's session directory instead. A **failed** run leaves the full per-phase detail in
 place.
+
+**Status writes replace locally saved preferences.** The status plist,
+`/Library/Preferences/com.github.bootstrapmate.plist`, is the same file the settings app's helper
+writes machine-level preferences to. Each status write rewrites the whole file with only the
+per-phase entries (or, on success, the three keys above), dropping any top-level preference keys
+it held. Consequence: settings saved from the Prefs tab or with `defaults write` to that file do
+not survive a run. Values delivered by a configuration profile live under
+`/Library/Managed Preferences` and are unaffected, so deliver anything a run depends on by
+profile.
 
 **A successful run reports empty `phases`.** The plist overwrite above happens before the
 reporting POST, and the report reads its phase data from the plist. Consequence: your

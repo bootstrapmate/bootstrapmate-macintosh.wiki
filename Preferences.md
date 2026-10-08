@@ -23,8 +23,9 @@ The five boolean keys `dryRun`, `reboot`, `userscriptOnly`, `silentMode` and `ve
 different: the CLI writes its own value for each of them on every run, including when the flag
 is absent and therefore `false`. A profile that sets one of them to `true` is overwritten before
 the run begins, so on the LaunchDaemon-driven run, which passes no flags, these five keys have no
-effect. Use the CLI flags instead. The settings app passes the matching flags on every run it
-starts, so its own toggles do take effect for those runs.
+effect. Use the CLI flags instead. The settings app passes `--reboot`, `--silent` and `--dry-run` when
+its toggles are on and always passes `--verbose`, so those take effect for runs it starts; it
+never passes `--userscript`.
 
 Per-item manifest fields override the global configuration for `followRedirects`,
 `expectedTeamID` and `allowUnsigned`. See [Manifest Reference](Manifest-Reference).
@@ -32,7 +33,9 @@ Per-item manifest fields override the global configuration for `followRedirects`
 ## Where preferences are read from
 
 The domain is read with `CFPreferencesCopyAppValue`, which sees profile-delivered values and
-anything written to `/Library/Preferences/com.github.bootstrapmate.plist`. These plists are also
+anything written to `/Library/Preferences/com.github.bootstrapmate.plist`. That second file is
+also where each run writes its status, replacing the whole file, so a value saved there does not
+survive a run; use a profile. These plists are also
 read directly as a fallback:
 
 ```

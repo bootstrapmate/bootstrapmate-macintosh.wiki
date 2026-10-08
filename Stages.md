@@ -45,8 +45,8 @@ Note the inversion against normal shell convention: 0 means "stop", non-zero mea
 A preflight script that ends with a successful command it did not intend as a verdict will
 silently cancel every provisioning run on the fleet.
 
-If `preflight` is absent or empty, or contains no `rootscript`, the stage is recorded as
-`Skipped` and the run provisions. That is the normal case for a simple manifest.
+If `preflight` is absent or empty, the run provisions and no preflight status is recorded. If it
+contains no `rootscript`, the stage is recorded as `Skipped` and the run provisions. That is the normal case for a simple manifest.
 
 Every root script runs with `BOOTSTRAPMATE_BASELINE_EXIT_CODE=2` in its environment. A preflight
 that may be run by a build without baseline mode checks for that variable before returning 2,

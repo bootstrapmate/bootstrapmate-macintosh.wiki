@@ -29,8 +29,8 @@ instead. This installs one package as root during Setup Assistant and does nothi
 }
 ```
 
-`preflight` and `userland` are absent, which is legal: the preflight stage records itself as
-skipped, the run provisions, and it never waits for a user to log in.
+`preflight` and `userland` are absent, which is legal: the run provisions with no preflight
+status recorded, and it never waits for a user to log in.
 
 ## A realistic provisioning manifest
 

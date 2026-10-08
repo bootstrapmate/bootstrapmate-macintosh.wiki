@@ -100,6 +100,11 @@ Check Munki actually got configured, since the marker on its own does nothing us
 
 ```
 /usr/libexec/PlistBuddy -c "Print :SoftwareRepoURL" /Library/Preferences/ManagedInstalls.plist
+```
+
+Then the client identifier:
+
+```
 /usr/libexec/PlistBuddy -c "Print :ClientIdentifier" /Library/Preferences/ManagedInstalls.plist
 ```
 
@@ -115,7 +120,7 @@ Check what BootstrapMate itself thought happened, in the run log:
 grep '\[OUTPUT\]' /Library/Managed\ Bootstrap/logs/*/*/bootstrap.log
 ```
 
-The `[OUTPUT] <scriptname>:` lines are your configure script's own stdout and stderr, captured
+The `[OUTPUT] <file name>:` lines are your configure script's own stdout and stderr, captured
 into the BootstrapMate log — stdout at INFO, stderr at WARN. If your script logs what it did,
 this is where you read it back.
 

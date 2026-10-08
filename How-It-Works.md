@@ -93,8 +93,8 @@ type is ignored with a warning naming it. Each script's exit code is read:
 | Any other positive | **Provision.** The next preflight script runs; after the last one the full bootstrap follows. |
 | Negative (download or launch failure) | **Failed.** Both remaining stages are skipped and the run ends as `failed`. |
 
-With no preflight array, or no `rootscript` in it, the phase is recorded as `Skipped` and the
-run provisions. Every script runs with `BOOTSTRAPMATE_BASELINE_EXIT_CODE=2` in its environment.
+With no preflight array, or an empty one, the run provisions and no preflight status is
+recorded; an array with no `rootscript` in it is recorded as `Skipped` and the run provisions. Every script runs with `BOOTSTRAPMATE_BASELINE_EXIT_CODE=2` in its environment.
 
 When the preflight chooses baseline, the throttle reads `/Library/Managed Bootstrap/baseline.json`.
 If the last baseline was too recent, the run logs

@@ -28,7 +28,7 @@ The window opens at 850 × 748 and has three tabs.
 
 ## Prefs
 
-The Prefs tab shows the app's name and description, then four groups of settings:
+The Prefs tab shows the app's name, description and links to this wiki and the issue tracker, then four groups of settings:
 
 | Group | Settings | Preference key |
 |---|---|---|
@@ -42,20 +42,26 @@ label confirms the write. Saving is paused while a run is going. The Authorizati
 saved only when a new value is entered, so an existing header is never shown or cleared by
 accident.
 
-A **Manifest Preview** button fetches the manifest URL, with the header, and shows the document.
+An eye button beside the Manifest URL field (**Preview manifest content**) fetches the URL, with the header, and shows the document in a popover.
 
 A field whose key a configuration profile forces — under any of the key's accepted spellings — is
 disabled and shows a **Managed** label with a lock. The app does not try to save it, and the helper
 refuses the write if asked. Keys set locally, for example by an earlier save from this app, stay
 editable.
 
+The file these values are written to, `/Library/Preferences/com.github.bootstrapmate.plist`, is
+also the file each run rewrites with its status, so a locally saved setting does not survive the
+next run. Deliver settings a run depends on by configuration profile; see
+[Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
+
 The helper writes only these fifteen keys, each only with its expected type. Any other key, a
 wrong type, another domain or a profile-forced key is refused, and the helper logs the refusal
 with `NSLog`.
 
-Remember that the five Behavior toggles are overridden by the CLI on daemon-driven runs; they take
-effect only for runs started from this app, which passes the matching flags. See
-[Preferences](Preferences).
+The five Behavior toggles are overridden by the CLI on daemon-driven runs. A run started from this
+app passes `--reboot`, `--silent` and `--dry-run` when those toggles are on, and always passes
+`--verbose`; it never passes `--userscript`, so **Only run userland scripts** has no effect on any
+run. See [Preferences](Preferences).
 
 ## Run
 
@@ -74,8 +80,9 @@ going, the CLI exits at once.
 
 The Logs tab lists runs from `/Library/Managed Bootstrap/logs`, newest first: one entry per
 session directory, showing that run's `bootstrap.log`, plus any flat per-run `.log` file at the
-logs root. A filter box narrows the lines shown and a refresh button rereads the directory. With no
-runs yet, the tab says so and names the logs directory. See
+logs root. A filter box narrows the lines shown, and sidebar buttons open the selected log in the default
+editor, open the logs folder in Finder, and reread the directory. With no runs yet, both panes fill
+the window: the sidebar names the logs directory and the detail pane says there are no logs yet. See
 [Logging and Reporting](Logging-and-Reporting).
 
 ## Helper not available

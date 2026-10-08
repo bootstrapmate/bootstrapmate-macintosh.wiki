@@ -65,7 +65,7 @@ with `PATH` set to `/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin` and
 script's own directory.
 
 **Success is exit code 0.** Any non-zero exit fails the item. Standard output is logged at
-INFO and standard error at WARN, each line prefixed `[OUTPUT] <script name>: `, which is
+INFO and standard error at WARN, each line prefixed `[OUTPUT] <file name>: ` (the last path component of `file`), which is
 how you find out what a script actually did.
 
 Scripts are **not** signature-checked. The SHA-256 `hash` is the only integrity control on

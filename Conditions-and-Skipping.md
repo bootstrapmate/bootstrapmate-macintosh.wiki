@@ -68,13 +68,14 @@ In the log:
 ```
 
 In the SwiftDialog window the item's row shows "Not for this architecture". An
-already-installed package shows the already-installed status instead. Skipped items still
+already-installed package shows "Already installed" instead. Skipped items still
 count towards the dialog's total item count, so the progress bar reflects a total that
 includes work that was never attempted.
 
-Every skipped item is recorded with `"result": "skipped"` in
+Every skipped `setupassistant` or `userland` item is recorded with `"result": "skipped"` in
 `/Library/Managed Bootstrap/last-run.json`, and counted in the `skipped=` field of
-`managedbootstrapinstall --last-run`. The reporting POST is per phase, not per item. See
+`managedbootstrapinstall --last-run`; a preflight script passed over by `skipIf` is logged but not
+recorded there. The reporting POST is per phase, not per item. See
 [Logging and Reporting](Logging-and-Reporting).
 
 ## See also

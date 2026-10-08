@@ -104,7 +104,7 @@ preferences are read.
 
 Inside the message text you will also see `[SECTION]`, `[PROGRESS]`, `[SUB-PROGRESS]`,
 `[SUCCESS]`, `[SKIPPED]`, `[COMPLETION]`, `=== <title> ===` headings, and — for output
-captured from a child script — `[OUTPUT] <scriptname>: `. Child stdout is logged at INFO,
+captured from a child script — `[OUTPUT] <file name>: `, the last path component of the item's `file`. Child stdout is logged at INFO,
 child stderr at WARN. These same markers are what `events.jsonl` turns into its `event_type`
 and `status` fields.
 
@@ -271,8 +271,10 @@ Tail the newest run's log:
 tail -f "$(ls -t /Library/Managed\ Bootstrap/logs/*/*/bootstrap.log | head -1)"
 ```
 
-Everything also goes to the unified log under subsystem `com.github.bootstrapmate`, category
-`general`, so you can stream it without knowing the filename:
+Plain log messages also go to the unified log under subsystem `com.github.bootstrapmate`,
+category `general`, so you can stream them without knowing the filename. The session header and
+the marker lines (`[SECTION]`, `[PROGRESS]`, `[SUCCESS]`, `[SKIPPED]`, `[COMPLETION]`, the
+`===` headings and item errors written with them) go to `bootstrap.log` only:
 
 ```
 log stream --predicate 'subsystem == "com.github.bootstrapmate"'

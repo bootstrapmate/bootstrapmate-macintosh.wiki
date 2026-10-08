@@ -16,8 +16,8 @@ On an installed Mac the binary is on `PATH` at:
 That is a symlink to the copy inside the app bundle, at
 `/Applications/Utilities/Managed Bootstrap Install.app/Contents/MacOS/managedbootstrapinstall`.
 A second symlink at `/usr/local/bootstrapmate/managedbootstrapinstall` points at the same file.
-The tool installs packages and runs scripts as root, so a run must be started as root. Only
-`--last-run`, `--version` and `--help` work without it.
+The tool installs packages and runs scripts as root, so start a run with `sudo`. `--last-run`,
+`--version` and `--help` only read, and need no privileges.
 
 The usage text printed by `--help` names the command `bootstrapmate`, the name of the build
 product; the installed file is `managedbootstrapinstall`.
