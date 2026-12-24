@@ -40,7 +40,8 @@ Either the package never installed, or the daemon never loaded, or a run already
 tore the daemon down.
 
 Check `/tmp/bootstrapmate-postinstall.log` first. It records directory creation, the symlinks,
-the version check, `Loading LaunchDaemon...`, and the result of `launchctl load -w`. If that
+the version check, and `LaunchDaemon ready: <label>` for each daemon (or a line saying a run in
+progress was left alone). If that
 file does not exist, the package did not install — look at your MDM's command status. On a Mac
 older than macOS 14 the preinstall refuses the install. `pkgutil --pkg-info com.github.bootstrapmate`
 confirms the receipt.
@@ -80,7 +81,7 @@ means the configuration profile carrying the `com.github.bootstrapmate` domain n
 The run waits 300 seconds for it, logging `Still waiting for management config... (Ns elapsed)`
 every 30 seconds, then `Management configuration not received within 300s`. Confirm the
 profile landed with `defaults read /Library/Managed\ Preferences/com.github.bootstrapmate`.
-The daemon passes no arguments, so with no profile there is nothing to install.
+The daemon passes only `--cli`, so no settings come from the command line, and with no profile there is nothing to install.
 
 `Preflight script exited 0` means your preflight script decided the device was already
 configured. That is a deliberate skip: the run type is `skip`, the daemon is removed, and the
@@ -92,8 +93,8 @@ CLI exits 0. Check what your script decided; `examples/preflight.sh` writes its 
 force file, owned by root, to let the next one through, or lower `baselineMinIntervalHours`.
 See [Baseline Mode](Baseline-Mode).
 
-`Preflight script failed with exit code -1` means a preflight script could not be downloaded or
-could not be launched at all. That fails the phase, **both later phases are skipped**, and the
+`Failed to download preflight script` means the download failed; exit code `-1`
+(`Preflight script failed with exit code -1`) means it could not be launched. Either fails the phase, **both later phases are skipped**, and the
 session ends as `failed`. A preceding `Could not set executable permission: …` warning is often
 the reason.
 
@@ -207,7 +208,7 @@ in`.
 
 The app could not reach the privileged helper. The helper accepts only a client signed with its
 own Team ID, so an unsigned or ad-hoc signed build — including the unsigned package from this
-repository's releases — refuses every connection. Sign the bundle. If it is signed, check that the
+repository's releases — refuses every connection. From the next release, each release also carries `BootstrapMate-<version>-signed.pkg`, signed and notarized; deploy that one. Earlier releases are unsigned. Otherwise sign the bundle. If it is signed, check that the
 helper is loaded:
 
 ```
@@ -217,7 +218,7 @@ launchctl print system/com.github.bootstrapmate.helper
 The CLI and the daemon-driven run do not use the helper and are unaffected. See
 [Managed Bootstrap Install App](Managed-Bootstrap-Install-App).
 
-**A setting in the app is greyed out with a Managed label.**
+**A setting in the app is greyed out.**
 
 A configuration profile forces that key. The app shows the profile's value and the helper refuses
 to overwrite it. Change it in the profile.
@@ -241,10 +242,11 @@ timeline is implied.
 **Five boolean preferences are overridden by the CLI on every run.** `dryRun`, `reboot`,
 `userscriptOnly`, `silentMode` and `verboseMode` are read from the profile, but the CLI then
 writes its own flag value for each of them whether or not the flag was passed. Consequence: on the
-LaunchDaemon-driven run, which passes no flags, all five are `false` whatever the profile says.
-Use `--reboot`, `--dry-run`, `--userscript`, `--silent` and `--verbose` instead. Runs started from
-the settings app pass `--reboot`, `--silent` and `--dry-run` from its toggles and always pass
-`--verbose`, but never `--userscript`.
+LaunchDaemon-driven run, which passes no setting flags, all five are `false` whatever the profile says.
+Use `--reboot`, `--dry-run`, `--userscript`, `--silent` and `--verbose` instead. A run started from
+the settings app with nothing unsaved passes only `--verbose`. With unsaved edits it passes them as
+flags after an administrator prompt. Saved Reboot, Download and verify only, and Suppress console
+output toggles do not affect app runs.
 
 **The per-phase status plist is replaced on success.** After a successful run,
 `/Library/Preferences/com.github.bootstrapmate.plist` is overwritten with only

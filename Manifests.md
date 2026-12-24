@@ -42,8 +42,8 @@ Key names are the Swift property names verbatim, so they are camelCase: `skipIf`
 
 Point BootstrapMate at the manifest with `--jsonurl`, or set `url` (aliases `jsonurl`,
 `JsonUrl`, `ConfigURL`, `ManifestURL`) in the `com.github.bootstrapmate` managed-preference
-domain. The LaunchDaemon installed by the package passes no arguments, so on an MDM-driven run
-the URL must come from the profile. See [Preferences](Preferences) and [Deployment](Deployment).
+domain. The LaunchDaemon installed by the package passes only `--cli`, so no settings come from the
+command line and on an MDM-driven run the URL must come from the profile. See [Preferences](Preferences) and [Deployment](Deployment).
 
 The manifest is fetched with all caching disabled, so a changed manifest is always seen, and the
 fetch has a 60-second ceiling. A non-2xx response, a redirect refused by `followRedirects`, a
@@ -54,7 +54,8 @@ manifest retry settings apply to item payloads, not to the manifest itself.
 
 Serve manifests over HTTPS. If the origin needs authentication, supply a complete header
 value with `--headers` or the `headers` preference (aliases `Headers`, `AuthorizationHeader`);
-it is sent as the `Authorization` header on the manifest fetch and on every item download.
+it is sent as the `Authorization` header. It is sent over https to the manifest's host only; payloads on other hosts are fetched without it (use pre-signed URLs for those).
+Releases up to v2026.12.09.1628 send it to every download, whatever the host; the limit to the manifest's host arrives after that (pre-release pilot-v2026.12.23.2234 and main).
 There is no separate username/password option and no per-item header. Details in
 [Serving Manifests and Packages](Serving-Manifests-and-Packages).
 

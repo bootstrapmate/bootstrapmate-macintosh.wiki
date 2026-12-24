@@ -121,7 +121,8 @@ grep '\[OUTPUT\]' /Library/Managed\ Bootstrap/logs/*/*/bootstrap.log
 ```
 
 The `[OUTPUT] <file name>:` lines are your configure script's own stdout and stderr, captured
-into the BootstrapMate log — stdout at INFO, stderr at WARN. If your script logs what it did,
+into the BootstrapMate log — stdout at INFO, stderr at WARN unless the line states its own
+level, which is kept. If your script logs what it did,
 this is where you read it back.
 
 Finally, confirm BootstrapMate is done rather than stuck: the absence of

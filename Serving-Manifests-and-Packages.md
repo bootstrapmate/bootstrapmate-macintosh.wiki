@@ -45,8 +45,9 @@ Two things follow when redirects are followed. A host that redirects
 `https://example.com/bootstrap/manifest` to `https://example.com/bootstrap/manifest.json`
 works, but the parser sees the *requested* URL, not the final one, so the extension on the URL
 you configure is the one that matters. And a redirect to a different origin is followed
-silently, taking the `Authorization` header with it. Refuse redirects for any item whose host
-should not see your credential.
+silently. The `Authorization` header is stripped on a redirect to another host. Releases up to
+v2026.12.09.1628 carry it along; on those, refuse redirects for any item whose host should not see
+your credential.
 
 ## Authentication and custom headers
 
@@ -62,11 +63,12 @@ Bearer YOUR_AUTH_TOKEN_HERE
 Basic BASE64_OF_USER_COLON_PASSWORD
 ```
 
-There is no way to send any other header, no way to send more than one credential, and no way
-to scope a credential to a host. The same value is attached to the manifest request and to
-every payload download in the manifest, whichever host the payload URL names. If some payloads
-live on a host that should not see your credential, use pre-signed URLs for those rather than
-a shared header.
+There is no way to send any other header and no way to send more than one credential.
+It is sent over https to the manifest's host only; payloads on other hosts are fetched without it (use pre-signed URLs for those). A header from the preferences or the secrets file is used only when the
+manifest URL is https on the administrator-configured host. Releases up to v2026.12.09.1628 send it to every download, whatever the host; the limit to the manifest's host arrives after that (pre-release pilot-v2026.12.23.2234 and main).
+
+The header can also be kept in a root-only file instead of a profile; see
+[Preferences](Preferences#headers).
 
 Reporting uses its own credential, the `reportingHeader` preference, and is never sent to
 download hosts. See [Preferences](Preferences).

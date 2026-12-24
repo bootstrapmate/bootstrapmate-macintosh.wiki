@@ -19,15 +19,17 @@ Sources/
                           SessionLog, LastRun, RunLock, FileTrust, DryRun,
                           PreflightDecision, BaselineThrottle, InstallLedger,
                           ArchitectureSkip, ManagementDetector, ManifestDecoder,
-                          ManifestGenerator
-    XPC/                  HelperXPCProtocol, HelperPreferencePolicy
+                          ManifestGenerator, AuthorizationHeaderFile,
+                          CommandLineRedaction, LaunchdServices
+    XPC/                  HelperXPCProtocol, HelperPreferencePolicy, PreferenceEdits
   app/                    BootstrapMateApp.swift
-    Services/             XPCClient
+    Services/             XPCClient, AdminAuthorization
     ViewModels/           SettingsViewModel
-    Views/                ContentView, RunView, LogView, ConsoleView, SettingsView
-  helper/                 main.swift, HelperCommandRunner.swift
+    Views/                ContentView, RunView, LogView, ConsoleView, SettingsView,
+                          ServicesSection
+  helper/                 HelperDaemon.swift, HelperCommandRunner.swift
 Tests/
-  BootstrapMateCoreTests/ BootstrapMateCoreTests.swift
+  BootstrapMateCoreTests/ BootstrapMateCoreTests.swift, LaunchdServicesTests.swift
 packaging/
   LaunchDaemons/          com.github.bootstrapmate.plist,
                           com.github.bootstrapmate.helper.plist
@@ -47,10 +49,10 @@ The Project Structure section of `README.md` describes an older layout with
 exist under those names. Trust the tree. If you move something, fix the README in the same pull
 request. `AGENTS.md` carries the repository's agent instructions.
 
-Four SPM products are built from those sources: the `bootstrapmate` executable (target
-`BootstrapMateCLI`), the `BootstrapMateApp` SwiftUI executable, the `BootstrapMateHelper`
-privileged daemon, and the `BootstrapMateCore` library that the other three share. Only
-`BootstrapMateCore` depends on a third-party package, Yams; the CLI additionally depends on
+Two SPM products are built from those sources: the `managedbootstrapinstall` executable (target
+`BootstrapMateApp`) and the `BootstrapMateCore` library. The CLI and the privileged helper are
+library targets (`BootstrapMateCLI`, `BootstrapMateHelper`) linked into that one executable.
+`BootstrapMateCore` depends on one third-party package, Yams; the CLI additionally depends on
 swift-argument-parser.
 
 ## Building and running the tests
@@ -64,20 +66,20 @@ swift test
 ```
 
 ```bash
-swift build -c release --arch arm64 --arch x86_64
+swift build -c release --arch arm64
 ```
 
 None of that needs signing credentials. The full signed and notarized package build is a
 separate path — see [Building and Signing](Building-and-Signing).
 
-Tests use swift-testing, not XCTest: `import Testing`, `@Suite`, `@Test` and `#expect`. The single
-test file holds over twenty suites, covering among other things the session log and last-run
+Most tests use swift-testing: `import Testing`, `@Suite`, `@Test` and `#expect`;
+`LaunchdServicesTests.swift` uses XCTest. The main test file holds over twenty suites, covering among other things the session log and last-run
 record, the architecture skip, preflight decisions, the install ledger, dry runs, redirects,
 managed preferences, the baseline throttle, run bounds, the build version, interrupted runs, file
 trust, the management detector, the helper's preference policy, and the app-rename upgrade. A
 deployment-target test fails if `Package.swift`, `Info.plist.template` and the preinstall disagree
 on the macOS floor. The test target depends on `BootstrapMateCore` only, so the CLI, the app and
-the helper executables are verified by building and running them; logic worth testing belongs in
+the helper targets are verified by building and running them; logic worth testing belongs in
 core.
 
 The postinstall script can be exercised without touching the boot volume: with
@@ -86,7 +88,7 @@ The postinstall script can be exercised without touching the boot volume: with
 installer never sets either.
 
 CI runs on every pull request against `main`: dependency resolution, a debug build, `swift
-test`, a universal release build, and an unsigned `pkgbuild` smoke test. It must be green
+test`, an arm64 release build, and an unsigned `pkgbuild` smoke test. It must be green
 before a merge.
 
 ## Conventions visible in the tree

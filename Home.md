@@ -43,7 +43,7 @@ what those words mean in Munki.
 
 ## The Windows sibling
 
-A separate implementation of the same idea exists for Windows, with the same page names
+A separate implementation of the same idea exists for Windows, with a similar page layout
 in its wiki, at
 https://github.com/bootstrapmate/bootstrapmate-windows/wiki. Behaviour differs where the
 platforms differ — Setup Assistant versus the Enrollment Status Page (ESP), Munki versus

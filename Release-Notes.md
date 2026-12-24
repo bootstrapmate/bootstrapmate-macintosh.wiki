@@ -12,10 +12,8 @@ triggers a release; there is no separate release branch. The scheme and its spli
 `CFBundleShortVersionString` and `CFBundleVersion` are described on
 [Building and Signing](Building-and-Signing).
 
-Each release is published as a GitHub release on this repository with one asset, the installer
-package `BootstrapMate-<version>.pkg`. That package is **unsigned and un-notarized** — the
-public repository holds no Developer ID. Sign and notarize it in your own pipeline before
-deploying it.
+Each release is published as a GitHub release on this repository with the installer package
+`BootstrapMate-<version>.pkg`, which is **unsigned and un-notarized**. From the next release, each release also carries `BootstrapMate-<version>-signed.pkg`, signed and notarized; deploy that one. Earlier releases are unsigned.
 
 `managedbootstrapinstall --version` prints the installed release, read from the app bundle.
 Builds before v2026.10.05.0944 printed the current time instead; on those, read the bundle's
@@ -28,12 +26,46 @@ defaults read /Applications/Utilities/BootstrapMate.app/Contents/Info CFBundleSh
 
 ## On main, not yet tagged
 
+* Publish a signed, notarized `-signed.pkg` beside the unsigned one (`855bc64`, PR #29).
+
+## pilot-v2026.12.23.2234
+
+Pre-release, 2026-12-23.
+
+* Send the `Authorization` header only to the manifest's host, and read it from a root-only file
+  (`0f16016`, PR #48).
+* Redact credentials from recorded command lines (`e7fd936`, PR #49).
+
+## v2026.12.09.1628
+
+Tagged commit `059c50d`, 2026-12-09. The latest release.
+
+* Log the SIGTERM from the run's own bootout at INFO (`059c50d`, PR #66).
+
+## v2026.12.09.1551
+
+Tagged commit `7dc479e`, 2026-12-09. The same changes up to PR #62 were first published as the
+pre-release pilot-v2026.12.01.1420.
+
+* Show one profile banner and a Services list in Prefs (PRs #54, #58).
+* Ask for an administrator on Save instead of saving automatically (PR #56).
+* Move the documentation links to the bottom bar and show the authorization header as status
+  only (PRs #59, #60).
+* Ship one executable, `managedbootstrapinstall`, built for arm64 only (PR #62).
+* Keep the level a script states on its stderr lines (PR #64).
+
+## v2026.10.08.0533
+
+Tagged commit `398b7f4`, 2026-10-08.
+
 * Fill the Logs tab when there are no logs (`263d6cb`, PR #45). The settings app's Logs tab shows
   an empty state naming the logs directory instead of a blank pane.
+* Pass the swiftDialog authorisation key, and treat empty header and icon settings as unset
+  (`398b7f4`, PRs #46 and #47).
 
 ## v2026.10.06.1846
 
-Tagged commit `aa32c9e`, 2026-10-06. The latest release.
+Tagged commit `aa32c9e`, 2026-10-06.
 
 * Limit the helper's preference writes to BootstrapMate's own keys (`aa32c9e`, PR #44). The
   privileged helper writes only the fifteen keys the Prefs tab edits, only in the

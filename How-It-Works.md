@@ -12,10 +12,10 @@ the console user through `launchctl asuser` and `sudo -u`), and SwiftDialog.
 
 Three things start the CLI. The package's postinstall boots out and then loads
 `/Library/LaunchDaemons/com.github.bootstrapmate.plist`, whose `RunAtLoad` starts a run
-immediately as root — this is the Setup Assistant path, and the daemon passes **no
-arguments**, so the configuration must already be in the `com.github.bootstrapmate`
+immediately as root — this is the Setup Assistant path, and the daemon passes only
+`--cli`, so no settings come from the command line and the configuration must already be in the `com.github.bootstrapmate`
 managed-preferences domain. An administrator can run the binary by hand with flags. The
-settings app can start one through the root XPC helper, which always adds `--verbose`.
+settings app can start one through the root XPC helper, and always adds `--verbose`.
 
 `--last-run` is answered before anything else: the CLI prints the one-line summary of
 `/Library/Managed Bootstrap/last-run.json` and exits 0 without starting a session.
@@ -66,7 +66,8 @@ CLI arguments are applied over the managed preferences, which are applied over t
 built-in defaults; with `--verbose` the effective configuration is printed under
 `Current Configuration:`. See [Preferences](Preferences) for the precedence rules, including
 the boolean flags that always override their preference. The authorization header, if
-configured, is sent on the manifest fetch and on every item download.
+configured, is sent over https to the manifest's host only; payloads on other hosts are fetched
+without it (use pre-signed URLs for those). Releases up to v2026.12.09.1628 send it to every download, whatever the host; the limit to the manifest's host arrives after that (pre-release pilot-v2026.12.23.2234 and main).
 
 The manifest is then downloaded, with caching disabled and a 60-second ceiling, and decoded —
 YAML for a `.yaml`/`.yml` path, JSON for `.json`, and JSON-then-YAML for anything else. A

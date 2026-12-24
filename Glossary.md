@@ -68,7 +68,7 @@ it is `managedbootstrapinstall`. The project, the LaunchDaemon label, the prefer
 package identifier keep the BootstrapMate name. See
 [Managed Bootstrap Install App](Managed-Bootstrap-Install-App).
 
-**XPC helper** — `BootstrapMateHelper`, a root process exposing the Mach service
+**XPC helper** — `managedbootstrapinstall --helper`, a root process exposing the Mach service
 `com.github.bootstrapmate.helper`. It exists so the unprivileged settings app can ask for two
 privileged things: run or stop the CLI, and write a fixed set of machine-level preferences. It
 accepts only a client signed by its own Team ID, and does not install anything itself.

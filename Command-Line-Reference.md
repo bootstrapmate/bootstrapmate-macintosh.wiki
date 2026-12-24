@@ -2,7 +2,7 @@
 
 Every flag the BootstrapMate CLI accepts, its type, default and effect. You need this page when
 you are testing a manifest by hand, or reading the command line the helper used out of a log.
-In a normal enrollment the LaunchDaemon starts the binary with **no arguments at all**, so
+In a normal enrollment the LaunchDaemon passes only `--cli`, so no settings come from the command line, and
 everything comes from the profile instead — see [Preferences](Preferences).
 
 The command is a single flat command. There are no subcommands.
@@ -54,14 +54,23 @@ product; the installed file is `managedbootstrapinstall`.
 The URL of the manifest to download and execute. Overrides the `url` preference. If neither is
 set, BootstrapMate waits up to 300 seconds for a management profile, then exits 1.
 
+### `--cli` and `--helper`
+
+The binary also runs the settings app and the privileged helper, and its first argument picks the
+mode. `--cli` runs the command-line tool with the arguments that follow it; use it in your own
+daemon or wrapper. `--helper` runs the privileged helper and requires root. With no arguments it
+runs the command-line tool when run as root or through one of the symlinks, and opens the settings
+app otherwise. Any other first argument is passed to the command-line tool.
+
 ### `--headers <string>`
 
 * **Type**: String
 * **Default**: none
 
 The complete value of an `Authorization` header, for example `Basic …` or `Bearer …`. It is
-sent on the manifest request and on every payload download, whatever host the payload URL points
-at. Overrides the `headers` preference.
+sent over https to the manifest's host only; payloads on other hosts are fetched without it (use
+pre-signed URLs for those). Overrides the `headers` preference and the
+[secrets file](Preferences#headers). Releases up to v2026.12.09.1628 send it to every download, whatever the host; the limit to the manifest's host arrives after that (pre-release pilot-v2026.12.23.2234 and main).
 
 ### `--dry-run`
 

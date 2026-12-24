@@ -2,7 +2,7 @@
 
 How to build BootstrapMate from source, what each `make` target produces, and how signing and
 notarization are configured. Read this if you are producing your own installer package, or if
-you need to understand why the package published by this repository is unsigned.
+you need to know which of the published packages to deploy.
 
 ## Prerequisites
 
@@ -30,11 +30,11 @@ so that is the combination the project is known to build under.
 |---|---|
 | `help` | Prints the target list and the required variables. |
 | `check-signing-config` | Fails the build unless `SIGNING_IDENTITY_APP` and `SIGNING_IDENTITY_PKG` are set, and either `NOTARIZATION_PROFILE` or `NOTARIZATION_APPLE_ID` is set, and either `NOTARIZATION_TEAM_ID` or `NOTARIZATION_PROFILE` is set. |
-| `swift-build` | Stamps `VERSION` into `Sources/core/Utilities/BuildVersion.swift`, runs `swift build -c release --arch arm64 --arch x86_64`, then restores the file so the working tree stays clean. Produces the three universal binaries in `.build/apple/Products/Release`. |
-| `copy-binary` | Codesigns each binary with `--options runtime --timestamp` under the identifiers `com.github.bootstrapmate.managedbootstrapinstall`, `com.github.bootstrapmate.gui` and `com.github.bootstrapmate.helper`, copies them into the package root's `Contents/MacOS` as `managedbootstrapinstall`, `BootstrapMateGUI` and `BootstrapMateHelper` at mode `755`, and creates `usr/local/bootstrapmate/.placeholder`. |
+| `swift-build` | Stamps `VERSION` into `Sources/core/Utilities/BuildVersion.swift`, runs `swift build -c release --arch arm64`, then restores the file so the working tree stays clean. Produces the arm64 binary `managedbootstrapinstall` in the directory that `swift build -c release --arch arm64 --show-bin-path` prints. |
+| `copy-binary` | Stamps the SDK version into the binary with `vtool`, codesigns it with `--options runtime --timestamp` under the identifier `com.github.bootstrapmate`, copies it into the package root's `Contents/MacOS` as `managedbootstrapinstall` at mode `755`, and creates `usr/local/bootstrapmate/.placeholder`. |
 | `compile-icon` | `xcrun actool` over `resources/BootstrapMate.icon`, producing `Assets.car` and `BootstrapMate.icns` in `build/actool-out`. |
 | `create-app-bundle` | Substitutes `{{MARKETING_VERSION}}` and `{{BUILD_NUMBER}}` into `Info.plist.template` to produce the bundle's `Contents/Info.plist`, and copies the two icon artifacts into `Contents/Resources`. |
-| `create-launchdaemon` | Copies `com.github.bootstrapmate.plist` into the package root's `/Library/LaunchDaemons`, `com.github.bootstrapmate.helper.plist` into the app bundle's `Contents/Library/LaunchDaemons`, and `packaging/scripts/preinstall` and `postinstall` into `build/scripts` with the executable bit set. |
+| `create-launchdaemon` | Copies `com.github.bootstrapmate.plist` into the package root's `/Library/LaunchDaemons`, `com.github.bootstrapmate.helper.plist` and a copy of the bootstrap plist into the app bundle's `Contents/Library/LaunchDaemons`, and `packaging/scripts/preinstall` and `postinstall` into `build/scripts` with the executable bit set. |
 | `sign-app` | `codesign --force --options runtime --timestamp --deep` over the assembled app bundle. |
 | `build-pkg` | Runs `pkgbuild --analyze`, sets `BundleIsRelocatable` and `BundleIsVersionChecked` to `false` with PlistBuddy, then `pkgbuild` with identifier `com.github.bootstrapmate`, the version, and the scripts directory. Produces `build/BootstrapMate-<version>.pkg`. |
 | `sign-pkg` | `productsign --sign "$(SIGNING_IDENTITY_PKG)" --timestamp`, replacing the package in place. |
@@ -55,7 +55,7 @@ repository root becomes an environment variable for the build. `.env` is listed 
 
 ### `SIGNING_IDENTITY_APP`
 
-The Developer ID Application certificate used for `codesign` on the three binaries and on the
+The Developer ID Application certificate used for `codesign` on the binary and on the
 app bundle. Use the full identity string as printed by:
 
 ```bash
@@ -124,23 +124,22 @@ swift test
 ```
 
 ```bash
-swift build -c release --arch arm64 --arch x86_64
+swift build -c release --arch arm64
 ```
 
-The release build produces `bootstrapmate`, `BootstrapMateApp` and `BootstrapMateHelper` in
-`.build/apple/Products/Release`. The CLI can be run straight from there against a test
+The release build produces one binary, `managedbootstrapinstall`, in the directory printed by
+`swift build -c release --arch arm64 --show-bin-path`. Its CLI can be run straight from there against a test
 manifest; see [Command Line Reference](Command-Line-Reference) for the flags and
 [Getting Started](Getting-Started) for a dry run.
 
-If you want an unsigned installer package rather than bare binaries, run the release workflow
-manually from the Actions tab — see below — or download the package asset from a release and
-sign it yourself.
+If you want an unsigned installer package rather than a bare binary, download the unsigned
+package asset from a release.
 
 ## Where build output lands
 
 | Path | Contents |
 |---|---|
-| `.build/apple/Products/Release` | The compiled universal binaries. |
+| The `--show-bin-path` directory under `.build` | The compiled arm64 binary. |
 | `build/pkg-root` | The staged package payload, including `Applications/Utilities/Managed Bootstrap Install.app`, `Library/LaunchDaemons` and `usr/local/bootstrapmate`. |
 | `build/scripts` | The `preinstall` and `postinstall` scripts handed to `pkgbuild --scripts`. |
 | `build/actool-out` | `Assets.car`, `BootstrapMate.icns` and the partial Info.plist from `actool`. |
@@ -184,25 +183,26 @@ managedbootstrapinstall --version
 ## What CI and the release workflow do
 
 `.github/workflows/ci.yml` runs on pushes and pull requests to `main`. It resolves
-dependencies, builds debug, runs `swift test`, builds the universal release binaries, and then
+dependencies, builds debug, runs `swift test`, builds the arm64 release binary, and then
 in a second job assembles a package root and runs `pkgbuild` unsigned as a smoke test. It
 publishes no artifacts, and the package it builds is discarded.
 
 `.github/workflows/release.yml` runs on `workflow_dispatch` and on any pushed tag matching
-`v*`. It takes the version from the tag with the leading `v` removed (or the current timestamp
-for a manual run), stamps it into `BuildVersion.swift`, builds all three binaries universal, compiles the icon, assembles the same app bundle, LaunchDaemon layout and preinstall and
-postinstall scripts the Makefile produces, and runs `pkgbuild` with relocation and version checking disabled. It
-uploads a workflow artifact named `BootstrapMate-<version>-pkg`, and on a tag it creates a
-GitHub release carrying the package.
+`v*` or `pilot-v*`; a `pilot-v*` tag publishes a pre-release. It takes the version from the tag
+(or the current timestamp for a manual run), stamps it into `BuildVersion.swift`, builds the
+arm64 binary, compiles the icon, assembles the same app bundle, LaunchDaemon layout and
+preinstall and postinstall scripts the Makefile produces, and runs `pkgbuild` with relocation and
+version checking disabled.
 
-The workflow deliberately performs **no `codesign`, no `productsign`, no notarization and no
-stapling**. This public repository holds no Developer ID, so the released package is unsigned
-and un-notarized; the release notes say so. Signing, notarizing and stapling happen in a
-separate, private downstream pipeline that pulls the release asset. The Makefile is the local
-signed-build tool and is not used by CI at all.
+The workflow publishes an unsigned pkg and a signed, notarized `-signed.pkg`. Install the signed
+one; the unsigned one is for pipelines that re-sign. The signed package is signed with a Developer
+ID taken from repository secrets, notarized and stapled. Both are uploaded as a workflow artifact
+named `BootstrapMate-<version>-pkg`, and on a tag they are attached to a GitHub release. The
+signed package starts with the next release; earlier releases are unsigned. The Makefile is the
+local signed-build tool and is not used by CI.
 
-If you deploy from these releases, you must sign the package yourself before it will install
-under a Gatekeeper policy that requires it. Sign the app bundle too: the privileged helper accepts
+If you deploy an unsigned package, you must sign it yourself before it will install under a
+Gatekeeper policy that requires it. Sign the app bundle too: the privileged helper accepts
 connections only from a client signed by its own Team ID, so the settings app cannot reach the
 helper in an unsigned bundle. See [Deployment](Deployment).
 

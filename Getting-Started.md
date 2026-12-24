@@ -9,12 +9,13 @@ Once it works by hand, [Deployment](Deployment) covers delivering the same thing
 
 Tagged builds are published on this repository's Releases page as
 `BootstrapMate-<version>.pkg`, where the version follows the `YYYY.MM.DD.HHMM` scheme.
-The package produced by the public release workflow is **unsigned and un-notarized**. It
-is fine for a hands-on test on a machine you control, but an MDM cannot deploy it as-is —
-sign and notarize your own build first. See [Building and Signing](Building-and-Signing)
+From the next release, each release also carries `BootstrapMate-<version>-signed.pkg`, signed and notarized; deploy that one. Earlier releases are unsigned. An
+unsigned package is fine for a hands-on test on a machine you control, but an MDM cannot deploy
+it as-is — sign and notarize it first. See [Building and Signing](Building-and-Signing)
 for the `make` targets that build, sign, notarize and staple.
 
-BootstrapMate needs macOS 14 or later. The package's preinstall script refuses the install
+BootstrapMate requires an Apple silicon Mac; the binary is arm64 only.
+It also needs macOS 14 or later. The package's preinstall script refuses the install
 on an older Mac.
 
 Install it on the test Mac:
@@ -26,8 +27,8 @@ sudo installer -pkg BootstrapMate-2026.10.06.1846.pkg -target /
 The package installs `/Applications/Utilities/Managed Bootstrap Install.app` and links the CLI
 inside it at `/usr/local/bin/managedbootstrapinstall` and
 `/usr/local/bootstrapmate/managedbootstrapinstall`. The postinstall script also loads
-`/Library/LaunchDaemons/com.github.bootstrapmate.plist`, which starts a run immediately with
-no arguments. With no manifest URL configured yet that run waits up to 300 seconds for a
+`/Library/LaunchDaemons/com.github.bootstrapmate.plist`, which starts a run immediately,
+passing only `--cli`, so no settings come from the command line. With no manifest URL configured yet that run waits up to 300 seconds for a
 management profile, logs `Management configuration not received within 300s`, then exits 1 and
 removes its daemon. That is expected here; the rest of this page runs the CLI directly. The
 postinstall's own record is at `/tmp/bootstrapmate-postinstall.log`.
@@ -88,7 +89,8 @@ parsed as YAML, `.json` as JSON, and anything else is tried as JSON then as YAML
 parameters do not interfere with that detection.
 
 If the host needs authentication, pass a complete header value with `--headers` (for
-example `Basic ...`); it is sent on the manifest fetch and on every item download. A non-2xx
+example `Basic ...`). It is sent over https to the manifest's host only; payloads on other hosts are fetched without it (use pre-signed URLs for those).
+Releases up to v2026.12.09.1628 send it to every download, whatever the host; the limit to the manifest's host arrives after that (pre-release pilot-v2026.12.23.2234 and main). A non-2xx
 response fails the download and the log names the status and the URL. See
 [Serving Manifests and Packages](Serving-Manifests-and-Packages).
 
@@ -189,7 +191,7 @@ above, is unaffected.
 Once the single item works, add a `preflight` rootscript that decides between skip, baseline
 and provision (see [Baseline Mode](Baseline-Mode)), add the rest of your `setupassistant`
 items, and configure the manifest URL by profile so the LaunchDaemon can run unattended — the
-daemon is launched with no arguments, so everything it needs must come from the
+daemon passes only `--cli`, so no settings come from the command line and everything it needs must come from the
 `com.github.bootstrapmate` [Preferences](Preferences) domain.
 
 ## See also

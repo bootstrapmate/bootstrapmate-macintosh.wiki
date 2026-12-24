@@ -65,8 +65,12 @@ with `PATH` set to `/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin` and
 script's own directory.
 
 **Success is exit code 0.** Any non-zero exit fails the item. Standard output is logged at
-INFO and standard error at WARN, each line prefixed `[OUTPUT] <file name>: ` (the last path component of `file`), which is
+INFO and standard error at WARN unless the line states its own level (such as `ERROR` or `INFO`), which is
+kept, each line prefixed `[OUTPUT] <file name>: ` (the last path component of `file`), which is
 how you find out what a script actually did.
+
+Keep a script's console output small. Output is read only after the script exits, so a script that
+writes more than about 64 KB can hang the run.
 
 Scripts are **not** signature-checked. The SHA-256 `hash` is the only integrity control on
 a script, which makes the manifest's own transport the thing you have to trust.

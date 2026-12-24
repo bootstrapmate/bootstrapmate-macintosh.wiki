@@ -22,10 +22,10 @@ supplied. So are `followRedirects` (from `--follow-redirects` / `--no-follow-red
 The five boolean keys `dryRun`, `reboot`, `userscriptOnly`, `silentMode` and `verboseMode` are
 different: the CLI writes its own value for each of them on every run, including when the flag
 is absent and therefore `false`. A profile that sets one of them to `true` is overwritten before
-the run begins, so on the LaunchDaemon-driven run, which passes no flags, these five keys have no
-effect. Use the CLI flags instead. The settings app passes `--reboot`, `--silent` and `--dry-run` when
-its toggles are on and always passes `--verbose`, so those take effect for runs it starts; it
-never passes `--userscript`.
+the run begins, so on the LaunchDaemon-driven run, which passes no setting flags, these five keys have no
+effect. Use the CLI flags instead. A settings app run with nothing unsaved passes only
+`--verbose`. With unsaved edits it passes them as flags after an administrator prompt. Saved
+Reboot, Download and verify only, and Suppress console output toggles do not affect app runs.
 
 Per-item manifest fields override the global configuration for `followRedirects`,
 `expectedTeamID` and `allowUnsigned`. See [Manifest Reference](Manifest-Reference).
@@ -60,7 +60,7 @@ defaults read /Library/Managed\ Preferences/com.github.bootstrapmate
 | Key | Type | Default | Summary |
 |---|---|---|---|
 | `url` | String | none | Manifest URL; required unless `--jsonurl` is passed |
-| `headers` | String | none | `Authorization` header value sent on downloads |
+| `headers` | String | none | `Authorization` header value sent to the manifest's host |
 | `followRedirects` | Bool | `true` | Follow HTTP redirects |
 | `networkTimeout` | Int | `120` | Seconds to wait for a network connection |
 | `enableDialog` | Bool | `true` | Show the SwiftDialog window on a provisioning run |
@@ -94,8 +94,8 @@ spelling found wins, in the order given.
 * **Also accepted**: `jsonurl`, `JsonUrl`, `ConfigURL`, `ManifestURL`
 
 The URL of the manifest BootstrapMate downloads and executes. When the tool starts from its
-LaunchDaemon it is given no arguments at all, so in a normal enrollment this key is the only
-way the manifest is located. If neither this key nor `--jsonurl` supplies a URL, BootstrapMate
+LaunchDaemon it is passed only `--cli`, so no settings come from the command line, and in a normal
+enrollment this key is the only way the manifest is located. If neither this key nor `--jsonurl` supplies a URL, BootstrapMate
 waits up to 300 seconds for the profile to arrive, then logs
 `No manifest URL configured. Use --jsonurl or configure via management profile.` and exits 1.
 
@@ -106,8 +106,16 @@ waits up to 300 seconds for the profile to arrive, then logs
 * **Also accepted**: `Headers`, `AuthorizationHeader`
 
 The complete value of an `Authorization` header, for example `Basic …` or `Bearer …`.
-BootstrapMate sends it on the manifest request and on every payload download in the manifest,
-regardless of which host the payload URL points at. See
+It is sent over https to the manifest's host only; payloads on other hosts are fetched without it (use pre-signed URLs for those). A header from preferences is used only when the
+manifest URL is https on the administrator-configured host: the URL a profile forces, or
+otherwise the `url` preference. Releases up to v2026.12.09.1628 send it to every download, whatever the host; the limit to the manifest's host arrives after that (pre-release pilot-v2026.12.23.2234 and main).
+
+A profile's preferences are readable by every user. To avoid that, put the complete header value
+in `/Library/Managed Bootstrap/Secrets/AuthorizationHeader`, with the directory owned by root at
+mode `0700` and the file owned by root at mode `0600` or `0400`. `--headers` comes first, then this
+preference, then the file. The file is used only when a configuration profile forces `url` and the
+manifest URL is https on that host. The file is supported after v2026.12.09.1628 (pre-release
+pilot-v2026.12.23.2234 and main). See
 [Serving Manifests and Packages](Serving-Manifests-and-Packages).
 
 ### `followRedirects`
@@ -284,7 +292,7 @@ The payload is a `com.apple.configuration.plist` payload with `PreferenceDomain`
 `com.github.bootstrapmate`, inside a `System`-scoped configuration profile. Replace the two
 `PayloadUUID` values with UUIDs of your own, the identifiers with your own reverse-DNS
 identifiers, and the Team ID with the Team ID that signs your packages. The repository's
-`examples/config.mobileconfig` sets every key.
+`examples/config.mobileconfig` sets most keys.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -361,7 +369,8 @@ Deliver the profile during the Remote Management step of Setup Assistant, before
 the BootstrapMate package. See
 [Setup Assistant and MDM Bootstrap](Setup-Assistant-and-MDM-Bootstrap).
 
-A key the profile sets is shown locked, with a Managed label, in the settings app, and the
+Forced settings are greyed out in the settings app, with one banner explaining that a profile
+configures them, and the
 privileged helper refuses to overwrite it. See
 [Managed Bootstrap Install App](Managed-Bootstrap-Install-App).
 

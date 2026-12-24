@@ -125,9 +125,12 @@ Be clear about the boundaries of the checks above.
   the logged-in console user.
 * **The manifest itself is not signed or hash-checked.** There is no signature over the
   manifest and no pinned digest for it.
-* **The `Authorization` header is not scoped to a host.** The configured header is attached to
-  the manifest request and to every payload download in the manifest, whatever host the URL
-  names. A manifest that points an item at a third-party host sends your credential there.
+* **The `Authorization` header is limited to the manifest's host.** The header is sent only over
+  https to the manifest's own host. Payload URLs and redirects on other hosts do not receive it. A
+  header from preferences or the secrets file is used only when the manifest URL is https on the
+  administrator-configured host. Releases up to v2026.12.09.1628 send it to every download, whatever the host; the limit to the manifest's host arrives after that (pre-release pilot-v2026.12.23.2234 and main).
+* **A profile is readable by every user.** To keep the header where only root can read it, use the
+  [secrets file](Preferences#headers).
 * **Redirects are followed by default.** Set `followRedirects` to `false` to refuse them, for
   the run or per item; see [Serving Manifests and Packages](Serving-Manifests-and-Packages).
 * **There is no certificate pinning** on the manifest or payload requests.
@@ -145,7 +148,7 @@ rewrites the hashes. See [Serving Manifests and Packages](Serving-Manifests-and-
 The privileged XPC helper that the settings app uses accepts a connection only from a client
 signed by the same Apple Team ID as the helper itself, and the system rechecks that requirement
 on every message, so a recycled process ID cannot impersonate the app. An unsigned or ad-hoc
-signed helper — such as the one in the package published by this repository's release workflow —
+signed helper — such as the one in the unsigned package on the releases page —
 has no Team ID and refuses every connection, so the app reports the helper as unavailable until
 the bundle is signed. The helper writes only the preference keys the Prefs tab edits, only in the
 `com.github.bootstrapmate` domain, only with the expected type, and never a key a configuration

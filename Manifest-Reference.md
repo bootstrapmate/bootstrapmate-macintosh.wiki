@@ -8,7 +8,7 @@ outside.
 
 The same schema applies to JSON and YAML. See [Manifests](Manifests) for how the format is
 chosen and [Example Manifests](Example-Manifests) for working documents. The repository's
-`examples/manifest.json` and `examples/manifest.yaml` show every field in use.
+`examples/manifest.json` and `examples/manifest.yaml` show the common fields in use.
 
 ## Top-level keys
 
@@ -116,7 +116,8 @@ is authentic. Signature verification does that — see
 * **Required**: Yes
 
 Where the payload is downloaded from. The configured `Authorization` header, if any, is sent
-with the request. A non-2xx response fails the attempt and is logged with its status and the
+with the request only over https to the manifest's own host; use a pre-signed URL for a payload on
+another host. Releases up to v2026.12.09.1628 send it to every download, whatever the host; the limit to the manifest's host arrives after that (pre-release pilot-v2026.12.23.2234 and main). A non-2xx response fails the attempt and is logged with its status and the
 URL; a 401 or 403 is called out as a private origin without a valid `Authorization` header.
 
 ### `type`
@@ -202,7 +203,8 @@ them.
 
 Names the architecture on which this item should be skipped. The value is lowercased and
 matched by substring: a value containing `arm` or `apple_silicon` skips the item on Apple
-silicon, and a value containing `x86_64` or `intel` skips it on Intel. A skipped item is not
+silicon, and a value containing `x86_64` or `intel` skips it on Intel. BootstrapMate is
+arm64 only, so the `x86_64` and `intel` values never match on a current build. A skipped item is not
 downloaded. There is no other kind of condition — no OS version, model, hostname or MDM check.
 See [Conditions and Skipping](Conditions-and-Skipping).
 

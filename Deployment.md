@@ -15,19 +15,21 @@ non-relocatable app bundle:
 /Applications/Utilities/Managed Bootstrap Install.app
 ```
 
-Inside that bundle are the three executables. `Contents/MacOS/managedbootstrapinstall` is the
-command-line tool that does all the provisioning work; `Contents/MacOS/BootstrapMateGUI` is
-the settings app and the bundle's main executable; `Contents/MacOS/BootstrapMateHelper` is the
-privileged XPC helper used only by the app. The helper's launchd plist travels inside the bundle
-at `Contents/Library/LaunchDaemons/com.github.bootstrapmate.helper.plist`.
+The bundle holds one executable, `managedbootstrapinstall`, at `Contents/MacOS`. It runs as the
+settings app, as the CLI (`--cli`) or as the privileged helper (`--helper`). The helper's launchd
+plist travels inside the bundle at
+`Contents/Library/LaunchDaemons/com.github.bootstrapmate.helper.plist`. BootstrapMate requires an
+Apple silicon Mac; the binary is arm64 only.
 
 The package requires macOS 14 or later. Its preinstall script compares the running macOS major
 version against 14 and fails the install on an older Mac, with
 `BootstrapMate requires macOS 14 or later; this Mac runs <version>.`, rather than leaving a daemon
 there that cannot launch.
 
-The package built by this repository's public release workflow is **unsigned and
-un-notarized**. Sign, notarize and staple it in your own pipeline before deploying it — see
+From the next release, each release also carries `BootstrapMate-<version>-signed.pkg`, signed and
+notarized; deploy that one. Earlier releases are unsigned. To ship
+under your own identity, or to deploy an earlier release, sign, notarize and staple the unsigned
+package in your own pipeline — see
 [Building and Signing](Building-and-Signing).
 
 ## What the postinstall does
@@ -42,18 +44,16 @@ The package's postinstall script runs as root and, in order:
    `/usr/local/bootstrapmate/managedbootstrapinstall` and `/usr/local/bin/managedbootstrapinstall`
    — removes the legacy `installapplications` symlink from earlier versions, and logs the
    version the CLI reports.
-3. Sets `/Library/LaunchDaemons/com.github.bootstrapmate.plist` to `644 root:wheel`. If a
+3. Copies the helper's plist out of the bundle to
+   `/Library/LaunchDaemons/com.github.bootstrapmate.helper.plist`, rewrites its
+   `BundleProgram` key into an absolute `ProgramArguments` entry, boots out any loaded helper,
+   runs `launchctl bootstrap system` on it and checks that launchd loaded it.
+4. Sets `/Library/LaunchDaemons/com.github.bootstrapmate.plist` to `644 root:wheel`. If a
    BootstrapMate run is in progress, it leaves that run alone and does not reload the daemon:
    the running job finishes on the binary it started with and removes its own daemon, and the
-   next policy run loads the new one. Otherwise it runs
-   `launchctl bootout system/com.github.bootstrapmate` to clear any idle job loaded under that
-   label, then `launchctl load -w` on the plist. The bootout matters on upgrade: `load` no-ops
-   when the label is already loaded, which would leave launchd pointing at the previous
-   executable path.
-4. Copies the helper's plist out of the bundle to
-   `/Library/LaunchDaemons/com.github.bootstrapmate.helper.plist`, rewrites its
-   `BundleProgram` key into an absolute `ProgramArguments` entry, boots out any loaded helper and
-   runs `launchctl bootstrap system` on it.
+   next policy run loads the new one. Otherwise it runs `launchctl enable`, then
+   `launchctl bootout` to clear any idle job loaded under that label, then
+   `launchctl bootstrap system` on the plist.
 5. Removes `/Applications/Utilities/BootstrapMate.app`, the bundle name builds before the rename
    used, if it is present. This happens last, once the new CLI is in place and both daemons have
    been reloaded from the new bundle, so a Mac never has two apps or none.
@@ -72,7 +72,8 @@ The bootstrap run is driven by one daemon:
 | Program | `/Applications/Utilities/Managed Bootstrap Install.app/Contents/MacOS/managedbootstrapinstall` |
 | Keys | `RunAtLoad` true, `AbandonProcessGroup` true |
 
-`ProgramArguments` carries the executable path and **nothing else**. There is no `KeepAlive`,
+`ProgramArguments` carries the executable path and passes only `--cli`, so no settings come from
+the command line. There is no `KeepAlive`,
 no schedule, and no `StandardOutPath` or `StandardErrorPath` — all output goes to the tool's own
 log directory.
 
@@ -96,8 +97,8 @@ need two things assigned to the device at Automated Device Enrollment:
 * **A configuration profile** carrying the preference domain `com.github.bootstrapmate`. This
   is how the run learns what to install.
 
-Because the daemon passes no arguments, **the manifest URL for a daemon-driven run must come
-from the profile.** Set `url` (aliases `jsonurl`, `JsonUrl`, `ConfigURL`, `ManifestURL`) in a
+The daemon passes only `--cli`, so no settings come from the command line, and **the manifest URL
+for a daemon-driven run must come from the profile.** Set `url` (aliases `jsonurl`, `JsonUrl`, `ConfigURL`, `ManifestURL`) in a
 `com.apple.configuration.plist` payload scoped to the system, with `PreferenceDomain` set to
 `com.github.bootstrapmate`. If the manifest is behind an authenticated endpoint, add `headers`
 in the same payload. See [Preferences](Preferences) for the full key list and

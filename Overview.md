@@ -1,6 +1,6 @@
 # Overview
 
-BootstrapMate ships as one package containing an app bundle with three executables, a
+BootstrapMate ships as one package containing an app bundle with one executable, a
 LaunchDaemon, and a shared core library, plus a manifest you supply. This page names each
 moving part, says what it does, and says what runs as root. Read [How It Works](How-It-Works)
 next for the order they act in.
@@ -13,9 +13,9 @@ The package installs one non-relocatable bundle:
 /Applications/Utilities/Managed Bootstrap Install.app
 ```
 
-Its `Contents/MacOS` holds `managedbootstrapinstall` (the CLI), `BootstrapMateGUI` (the
-settings app, which is the bundle's main executable) and `BootstrapMateHelper` (the
-privileged helper). The bundle identifier is `com.github.bootstrapmate`.
+The bundle holds one executable, `Contents/MacOS/managedbootstrapinstall`. It runs as the
+settings app, as the CLI (`--cli`) or as the privileged helper (`--helper`). The bundle identifier
+is `com.github.bootstrapmate`. BootstrapMate requires an Apple silicon Mac; the binary is arm64 only.
 
 ## The CLI
 
@@ -37,8 +37,8 @@ the live run's records alone.
 ## The bootstrap LaunchDaemon
 
 `/Library/LaunchDaemons/com.github.bootstrapmate.plist` is what starts an unattended run.
-Its `ProgramArguments` is just the CLI path inside the bundle with **no arguments**, so
-everything the run needs must come from the `com.github.bootstrapmate` managed-preferences
+Its `ProgramArguments` is the binary inside the bundle and passes only `--cli`, so no settings
+come from the command line and everything the run needs must come from the `com.github.bootstrapmate` managed-preferences
 domain. It sets `RunAtLoad` so the package's postinstall load starts a run immediately, and
 `AbandonProcessGroup` so a `donotwait` child survives the daemon being booted out. There is
 no `KeepAlive` and no schedule: the run happens once, and the CLI deletes this plist on the
@@ -47,8 +47,8 @@ way out. That makes the daemon one-shot by design. See
 
 ## The core library
 
-`BootstrapMateCore` is the shared Swift library holding every manager the three executables
-use: configuration and precedence, manifest decoding (JSON and YAML), downloading and
+`BootstrapMateCore` is the shared Swift library holding every manager the CLI, the settings app
+and the helper use: configuration and precedence, manifest decoding (JSON and YAML), downloading and
 SHA-256 verification, signature policy, package and script execution, the orchestrator that
 sequences the stages, the baseline throttle and install ledger, status writing, logging,
 SwiftDialog control and reporting. It is not something you install or invoke separately; it
@@ -57,16 +57,16 @@ whichever front end started the run.
 
 ## The settings app
 
-The bundle's main executable is a SwiftUI app with three tabs — Prefs, Run and Logs — for
+Opened as an app, the executable is a SwiftUI app with three tabs — Prefs, Run and Logs — for
 editing settings, starting a run and reading past runs. It runs as the **logged-in user**,
 never as root, and installs nothing itself: it asks the privileged helper to launch the CLI
 and streams the CLI's output back into its own window, and it asks the helper to write
-machine-level preferences. A field a configuration profile forces is shown locked with a
-Managed label. See [Managed Bootstrap Install App](Managed-Bootstrap-Install-App).
+machine-level preferences. Settings a configuration profile forces are greyed out, with one
+banner explaining that a profile configures them. See [Managed Bootstrap Install App](Managed-Bootstrap-Install-App).
 
 ## The root XPC helper
 
-`BootstrapMateHelper` is a privileged helper registered as the LaunchDaemon
+The privileged helper is the same executable run with `--helper`, registered as the LaunchDaemon
 `com.github.bootstrapmate.helper`, exposing the Mach service
 `com.github.bootstrapmate.helper`. It runs as **root** and exists only so the unprivileged
 app can do two privileged things: run the CLI with arguments (and stop it with SIGTERM), and

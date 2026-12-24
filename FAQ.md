@@ -128,10 +128,14 @@ icon and screen blur come from the `dialogTitle`, `dialogMessage`, `dialogIcon` 
 preferences, with `--dialog-title` and `--dialog-message` overriding the first two. Skip and
 baseline runs never show a window.
 
+If `/Library/Managed Notifications/.authkey` exists, is owned by root and only root can write it,
+BootstrapMate passes its contents to swiftDialog as `DIALOG_AUTH_KEY`.
+
 ## Can I put the manifest behind authentication?
 
 Yes. A complete header value passed as `--headers` (or set as `headers` in the profile) is sent
-on the manifest fetch and on every item download. A 401 or 403 fails the download and the log
+over https to the manifest's host only; payloads on other hosts are fetched without it (use
+pre-signed URLs for those). Releases up to v2026.12.09.1628 send it to every download, whatever the host; the limit to the manifest's host arrives after that (pre-release pilot-v2026.12.23.2234 and main). A 401 or 403 fails the download and the log
 says the origin is private and the request carried no valid `Authorization` header. See
 [Serving Manifests and Packages](Serving-Manifests-and-Packages).
 
@@ -144,7 +148,7 @@ removed.
 
 ## What macOS versions does it run on?
 
-macOS 14 or later. The floor is the same in `Package.swift`, the bundle's
+macOS 14 or later. BootstrapMate requires an Apple silicon Mac; the binary is arm64 only. The floor is the same in `Package.swift`, the bundle's
 `LSMinimumSystemVersion` and the package's preinstall script, which refuses the install on an
 older Mac. Nothing needs macOS 15.
 

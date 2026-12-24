@@ -9,9 +9,10 @@ unavailable. The app is optional: enrollment runs come from the LaunchDaemon and
 ## How it is put together
 
 The app runs as the logged-in user. Everything that needs root goes through the privileged
-helper, `BootstrapMateHelper`, a LaunchDaemon (`com.github.bootstrapmate.helper`) that the package
-postinstall loads and that exposes the Mach service `com.github.bootstrapmate.helper`. The app
-asks the helper to do exactly two kinds of thing:
+helper, which is the same executable run with `--helper` as a LaunchDaemon
+(`com.github.bootstrapmate.helper`) that the package postinstall loads and that exposes the Mach
+service `com.github.bootstrapmate.helper`. The app asks the helper to do exactly two kinds of
+thing:
 
 * **Run or stop the CLI.** The helper launches `managedbootstrapinstall` from the same bundle with
   the arguments the app sends, streams each output line back, and reports the exit code. Stop sends
@@ -21,14 +22,17 @@ asks the helper to do exactly two kinds of thing:
 
 The helper accepts a connection only from a client signed by its own Apple Team ID, and the system
 rechecks that on every message. An unsigned or ad-hoc signed bundle has no Team ID, so its helper
-refuses every connection. Because of that, standard users can use the app's Run tab on a signed
-build without being administrators, and nothing else on the Mac can drive the helper.
+refuses every connection. So nothing else on the Mac can drive the helper. On a signed build,
+standard users can run with the saved machine settings; running unsaved edits requires an
+administrator.
 
 The window opens at 850 × 748 and has three tabs.
 
 ## Prefs
 
-The Prefs tab shows the app's name, description and links to this wiki and the issue tracker, then four groups of settings:
+The Prefs tab shows the app's name and description, the settings groups, a read-only Services list
+of BootstrapMate's launchd jobs, and a bottom bar with Documentation, Report Issue, Revert and
+Save. The settings are in four groups:
 
 | Group | Settings | Preference key |
 |---|---|---|
@@ -37,40 +41,40 @@ The Prefs tab shows the app's name, description and links to this wiki and the i
 | Dialog | Show SwiftDialog UI during run, title, message, icon, Blur screen behind dialog | `enableDialog`, `dialogTitle`, `dialogMessage`, `dialogIcon`, `blurScreen` |
 | Advanced | Keep downloaded payloads after a successful run, network timeout in seconds | `retainCache`, `networkTimeout` |
 
-Changes save automatically about three quarters of a second after you stop typing, and a Saved
-label confirms the write. Saving is paused while a run is going. The Authorization header is
-saved only when a new value is entered, so an existing header is never shown or cleared by
-accident.
+Changes are written only when you click Save (Cmd-S), which asks for an administrator name and
+password; Revert discards them. The Authorization header is shown as status only (Set by profile,
+Set or Not set); set it with a profile or the [secrets file](Preferences#headers).
 
 An eye button beside the Manifest URL field (**Preview manifest content**) fetches the URL, with the header, and shows the document in a popover.
 
-A field whose key a configuration profile forces — under any of the key's accepted spellings — is
-disabled and shows a **Managed** label with a lock. The app does not try to save it, and the helper
-refuses the write if asked. Keys set locally, for example by an earlier save from this app, stay
-editable.
+Forced settings are greyed out, with one banner explaining that a profile configures them. A key
+counts as forced under any of its accepted spellings. The app does not try to save it, and the
+helper refuses the write if asked. Keys set locally, for example by an earlier save from this app,
+stay editable. When a profile forces every setting, Save and Revert are not shown.
 
 The file these values are written to, `/Library/Preferences/com.github.bootstrapmate.plist`, is
 also the file each run rewrites with its status, so a locally saved setting does not survive the
 next run. Deliver settings a run depends on by configuration profile; see
 [Troubleshooting and Gotchas](Troubleshooting-and-Gotchas).
 
-The helper writes only these fifteen keys, each only with its expected type. Any other key, a
+The helper writes only these fourteen keys, each only with its expected type. Any other key, a
 wrong type, another domain or a profile-forced key is refused, and the helper logs the refusal
 with `NSLog`.
 
-The five Behavior toggles are overridden by the CLI on daemon-driven runs. A run started from this
-app passes `--reboot`, `--silent` and `--dry-run` when those toggles are on, and always passes
-`--verbose`; it never passes `--userscript`, so **Only run userland scripts** has no effect on any
-run. See [Preferences](Preferences).
+The five Behavior toggles are overridden by the CLI on every run, so a saved value has no effect on
+daemon-driven runs or app runs. Saved Reboot, Download and verify only, and Suppress console output
+toggles do not affect app runs; the app never passes `--userscript`, so **Only run userland
+scripts** has no effect on any run. See [Preferences](Preferences).
 
 ## Run
 
 The Run tab has a **Run Managed Bootstrap Install** button, **Stop**, **Clear**, and a **Debug**
-toggle that shows or hides debug lines in the console view. A run started here always carries
-`--verbose`, plus flags built from the current Prefs: `--jsonurl`, `--headers`,
-`--no-follow-redirects`, `--dry-run`, `--reboot`, `--silent`, `--no-dialog`, and `--dialog-title`,
-`--dialog-message` or `--network-timeout` when those differ from their defaults. The output streams
-into the console view as it happens, and the tab ends on Completed or `Failed (exit <code>)`.
+toggle that shows or hides debug lines in the console view. A run with nothing unsaved passes only
+`--verbose`. With unsaved edits it passes them as flags after an administrator prompt:
+`--jsonurl`, `--no-follow-redirects`, `--dry-run`, `--reboot`, `--silent`, `--no-dialog`, and
+`--dialog-title`, `--dialog-message` or `--network-timeout` when those differ from their defaults.
+The output streams into the console view as it happens, and the tab ends on Completed or
+`Failed (exit <code>)`.
 
 The Run button is disabled, and the tab shows **Helper not available**, while the helper is not
 reachable. A run started here obeys the same single-run lock as any other: if a run is already
@@ -89,9 +93,10 @@ the window: the sidebar names the logs directory and the detail pane says there 
 
 When the app cannot reach the helper, check these in order:
 
-1. The bundle is signed with a Developer ID. The package from this repository's releases is
-   unsigned, and its helper refuses every connection until the bundle is signed — see
-   [Building and Signing](Building-and-Signing).
+1. The bundle is signed with a Developer ID. An unsigned package's helper refuses every
+   connection until the bundle is signed; see [Building and Signing](Building-and-Signing). From
+   the next release, each release also carries `BootstrapMate-<version>-signed.pkg`, signed and
+   notarized; deploy that one. Earlier releases are unsigned.
 2. The helper is loaded:
 
 ```

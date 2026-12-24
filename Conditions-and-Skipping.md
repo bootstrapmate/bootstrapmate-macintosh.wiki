@@ -31,6 +31,9 @@ The value is lowercased and matched by substring against two groups:
 | `arm` or `apple_silicon` | Apple silicon (`arm64`) |
 | `x86_64` or `intel` | Intel (`x86_64`) |
 
+BootstrapMate requires an Apple silicon Mac; the binary is arm64 only. On a current build
+the `x86_64` and `intel` values therefore never match, so an item carrying one runs.
+
 The key names the architecture to **skip on**, not the architecture to run on. So
 `"skipIf": "arm64"` means "not on Apple silicon", and expressing "only on Apple silicon"
 means excluding Intel:

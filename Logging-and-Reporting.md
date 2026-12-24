@@ -105,14 +105,16 @@ preferences are read.
 Inside the message text you will also see `[SECTION]`, `[PROGRESS]`, `[SUB-PROGRESS]`,
 `[SUCCESS]`, `[SKIPPED]`, `[COMPLETION]`, `=== <title> ===` headings, and — for output
 captured from a child script — `[OUTPUT] <file name>: `, the last path component of the item's `file`. Child stdout is logged at INFO,
-child stderr at WARN. These same markers are what `events.jsonl` turns into its `event_type`
+child stderr is logged at WARN unless the line states its own level, which is kept. These same markers are what `events.jsonl` turns into its `event_type`
 and `status` fields.
 
 ### Session header and footer
 
 The header is written at init and records `Version:`, `Session Start Time:`, `Process ID:`,
 `User:`, `Machine:`, `OS:`, `Architecture:` (`ARM64` or `X64`), `Working Directory:`,
-`Command Line:`, `Verbose Console:` and `Silent Mode:`. The footer records the duration.
+`Command Line:`, `Verbose Console:` and `Silent Mode:`. The footer records the duration. Credentials
+on the command line are redacted after v2026.12.09.1628 (pre-release pilot-v2026.12.23.2234 and
+main); that release and earlier record them as given.
 
 The `Version:` value in the header is the installed build's version, read from the app
 bundle's `Info.plist`. Once the preflight has decided, a `Run type: <type>` line records the
