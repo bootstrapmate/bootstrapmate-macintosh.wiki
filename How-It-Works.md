@@ -65,7 +65,7 @@ Three waits follow, in this order, and none of them is fatal:
 CLI arguments are applied over the managed preferences, which are applied over the
 built-in defaults; with `--verbose` the effective configuration is printed under
 `Current Configuration:`. See [Preferences](Preferences) for the precedence rules, including
-the boolean flags that always override their preference. The authorization header, if
+the two boolean flags that always override their preference. The authorization header, if
 configured, is sent over https to the manifest's host only; payloads on other hosts are fetched
 without it (use pre-signed URLs for those). Releases up to v2026.12.09.1628 send it to every download, whatever the host; the limit to the manifest's host arrives after that (pre-release pilot-v2026.12.23.2234 and main).
 
@@ -165,11 +165,10 @@ successful run empties `/Library/Managed Bootstrap/cache`.
 
 ## 10. Cleanup and exit
 
-If `--reboot` (or the `reboot` preference, see [Preferences](Preferences)) is set, the run
-succeeded and it was not a baseline, a reboot is triggered five seconds later.
-
 The session is closed — `completed`, `partial_failure` if any `ERROR` line was logged, or
-`failed` if the preflight failed — and `last-run.json` is rewritten. Cleanup then deletes
+`failed` if the preflight failed — and `last-run.json` is rewritten. If `--reboot` (or the
+`reboot` preference, see [Preferences](Preferences)) is set, the run succeeded and it was not a
+baseline, BootstrapMate then waits five seconds and asks macOS to restart. Cleanup then deletes
 `/Library/LaunchDaemons/com.github.bootstrapmate.plist` and runs
 `launchctl bootout system/com.github.bootstrapmate`, falling back to `launchctl remove` if that
 fails. This happens at the end of every run except a dry run — success, failure, preflight

@@ -96,9 +96,8 @@ labels appear — `DEBUG`, `INFO`, `WARN`, `ERROR`. Success is written as `INFO`
 
 The console gets icon prefixes instead: `[~]` debug, `[i]` info, `[!]` warning, `[x]` error,
 `[+]` success. `--silent` suppresses console output entirely; `[~]` lines only appear with
-`--verbose`. Console verbosity comes from the CLI flags — setting `verboseMode` or
-`silentMode` by profile does not change it, because the logger is initialised before those
-preferences are read.
+`--verbose`. Setting `verboseMode` by profile does not add them. `silentMode` by profile does
+suppress output, from the point the preferences are applied, unless `--no-silent` is given.
 
 ### Structured markers
 

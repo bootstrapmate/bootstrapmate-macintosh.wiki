@@ -239,14 +239,11 @@ The dialog is also disabled by `enableDialog` set to `false`, `--no-dialog` or `
 Each of these is present in the current code. The observable consequence is stated; no fix or
 timeline is implied.
 
-**Five boolean preferences are overridden by the CLI on every run.** `dryRun`, `reboot`,
-`userscriptOnly`, `silentMode` and `verboseMode` are read from the profile, but the CLI then
-writes its own flag value for each of them whether or not the flag was passed. Consequence: on the
-LaunchDaemon-driven run, which passes no setting flags, all five are `false` whatever the profile says.
-Use `--reboot`, `--dry-run`, `--userscript`, `--silent` and `--verbose` instead. A run started from
-the settings app with nothing unsaved passes only `--verbose`. With unsaved edits it passes them as
-flags after an administrator prompt. Saved Reboot, Download and verify only, and Suppress console
-output toggles do not affect app runs.
+**Two boolean preferences are overridden by the CLI on every run.** `userscriptOnly` and
+`verboseMode` are read from the profile, but the CLI then writes its own flag value for each of
+them whether or not the flag was passed. Consequence: on the LaunchDaemon-driven run, which passes
+no setting flags, both are `false` whatever the profile says. Use `--userscript` and `--verbose`
+instead.
 
 **The per-phase status plist is replaced on success.** After a successful run,
 `/Library/Preferences/com.github.bootstrapmate.plist` is overwritten with only

@@ -61,18 +61,19 @@ The helper writes only these fourteen keys, each only with its expected type. An
 wrong type, another domain or a profile-forced key is refused, and the helper logs the refusal
 with `NSLog`.
 
-The five Behavior toggles are overridden by the CLI on every run, so a saved value has no effect on
-daemon-driven runs or app runs. Saved Reboot, Download and verify only, and Suppress console output
-toggles do not affect app runs; the app never passes `--userscript`, so **Only run userland
-scripts** has no effect on any run. See [Preferences](Preferences).
+Saved Reboot after completion, Download and verify only, and Suppress console output toggles apply
+to daemon-driven runs and app runs. **Enable verbose logging** and **Only run userland scripts** are
+overridden by the CLI on every run, and the app never passes `--userscript`. See
+[Preferences](Preferences).
 
 ## Run
 
 The Run tab has a **Run Managed Bootstrap Install** button, **Stop**, **Clear**, and a **Debug**
 toggle that shows or hides debug lines in the console view. A run with nothing unsaved passes only
 `--verbose`. With unsaved edits it passes them as flags after an administrator prompt:
-`--jsonurl`, `--no-follow-redirects`, `--dry-run`, `--reboot`, `--silent`, `--no-dialog`, and
-`--dialog-title`, `--dialog-message` or `--network-timeout` when those differ from their defaults.
+`--jsonurl`, `--no-follow-redirects`, `--dry-run` or `--no-dry-run`, `--reboot` or `--no-reboot`,
+`--silent` or `--no-silent`, `--no-dialog`, and `--dialog-title`, `--dialog-message` or
+`--network-timeout` when those differ from their defaults.
 The output streams into the console view as it happens, and the tab ends on Completed or
 `Failed (exit <code>)`.
 

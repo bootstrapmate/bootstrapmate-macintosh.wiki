@@ -28,11 +28,11 @@ product; the installed file is `managedbootstrapinstall`.
 |---|---|---|---|
 | `--jsonurl <string>` | Option | none | Manifest URL to load |
 | `--headers <string>` | Option | none | `Authorization` header value for downloads |
-| `--dry-run` | Flag | `false` | Download and verify every item; install nothing, run no scripts |
+| `--dry-run`, `--no-dry-run` | Flag | the `dryRun` preference, else off | Download and verify every item; install nothing, run no scripts |
 | `--follow-redirects`, `--no-follow-redirects` | Flag | the `followRedirects` preference, else on | Follow or refuse HTTP redirects |
 | `--userscript` | Flag | `false` | Run only userland scripts, then exit |
-| `--reboot` | Flag | `false` | Reboot after a successful provisioning run |
-| `--silent` | Flag | `false` | No console output, no dialog |
+| `--reboot`, `--no-reboot` | Flag | the `reboot` preference, else off | Reboot after a successful provisioning run |
+| `--silent`, `--no-silent` | Flag | the `silentMode` preference, else off | No console output, no dialog |
 | `--verbose` | Flag | `false` | Debug lines on the console, and the effective configuration |
 | `--no-dialog` | Flag | `false` | Disable the SwiftDialog window |
 | `--dialog-title <string>` | Option | the `dialogTitle` preference | Dialog title |
@@ -72,10 +72,10 @@ sent over https to the manifest's host only; payloads on other hosts are fetched
 pre-signed URLs for those). Overrides the `headers` preference and the
 [secrets file](Preferences#headers). Releases up to v2026.12.09.1628 send it to every download, whatever the host; the limit to the manifest's host arrives after that (pre-release pilot-v2026.12.23.2234 and main).
 
-### `--dry-run`
+### `--dry-run`, `--no-dry-run`
 
 * **Type**: Flag
-* **Default**: `false`
+* **Default**: the `dryRun` preference, else off
 
 Rehearses the manifest against a real Mac without changing it. Every item is downloaded and its
 hash checked, and every package's signature is checked, so a broken URL, a stale hash or an
@@ -105,18 +105,18 @@ each script runs as the console user; if no user is logged in, each script fails
 does not run, so this mode is never throttled. Exits 0 when every script succeeded and 1 when any
 failed.
 
-### `--reboot`
+### `--reboot`, `--no-reboot`
 
 * **Type**: Flag
-* **Default**: `false`
+* **Default**: the `reboot` preference, else off
 
 Reboots the Mac five seconds after the run finishes, only when the run succeeded and was not a
 baseline run. A failed run, a baseline run and a dry run never reboot.
 
-### `--silent`
+### `--silent`, `--no-silent`
 
 * **Type**: Flag
-* **Default**: `false`
+* **Default**: the `silentMode` preference, else off
 
 Suppresses all console output. It also disables the SwiftDialog window. File logging is
 unaffected.

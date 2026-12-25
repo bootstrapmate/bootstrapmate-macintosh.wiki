@@ -29,7 +29,7 @@ Sources/
                           ServicesSection
   helper/                 HelperDaemon.swift, HelperCommandRunner.swift
 Tests/
-  BootstrapMateCoreTests/ BootstrapMateCoreTests.swift, LaunchdServicesTests.swift
+  BootstrapMateCoreTests/ BootstrapMateCoreTests.swift, CommandLineFlagTests.swift, LaunchdServicesTests.swift
 packaging/
   LaunchDaemons/          com.github.bootstrapmate.plist,
                           com.github.bootstrapmate.helper.plist
@@ -78,8 +78,8 @@ record, the architecture skip, preflight decisions, the install ledger, dry runs
 managed preferences, the baseline throttle, run bounds, the build version, interrupted runs, file
 trust, the management detector, the helper's preference policy, and the app-rename upgrade. A
 deployment-target test fails if `Package.swift`, `Info.plist.template` and the preinstall disagree
-on the macOS floor. The test target depends on `BootstrapMateCore` only, so the CLI, the app and
-the helper targets are verified by building and running them; logic worth testing belongs in
+on the macOS floor. The test target depends on `BootstrapMateCore` and `BootstrapMateCLI`, so the
+app and the helper targets are verified by building and running them; logic worth testing belongs in
 core.
 
 The postinstall script can be exercised without touching the boot volume: with

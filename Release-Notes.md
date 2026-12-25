@@ -27,6 +27,9 @@ defaults read /Applications/Utilities/BootstrapMate.app/Contents/Info CFBundleSh
 ## On main, not yet tagged
 
 * Publish a signed, notarized `-signed.pkg` beside the unsigned one (`855bc64`, PR #29).
+* Issue the `--reboot` restart before the run ends, stop noisy scripts hanging the run, and let the
+  saved `reboot`, `dryRun` and `silentMode` settings apply when their flags are absent (`578fcd5`,
+  PR #69). A Mac whose preferences or profile already set one of these to `true` now acts on it.
 
 ## pilot-v2026.12.23.2234
 

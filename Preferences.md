@@ -19,13 +19,16 @@ supplied. So are `followRedirects` (from `--follow-redirects` / `--no-follow-red
 `verifyPackageSignatures` (from `--no-verify-signature`) and `allowUnsigned` (from
 `--allow-unsigned`).
 
-The five boolean keys `dryRun`, `reboot`, `userscriptOnly`, `silentMode` and `verboseMode` are
-different: the CLI writes its own value for each of them on every run, including when the flag
-is absent and therefore `false`. A profile that sets one of them to `true` is overwritten before
-the run begins, so on the LaunchDaemon-driven run, which passes no setting flags, these five keys have no
-effect. Use the CLI flags instead. A settings app run with nothing unsaved passes only
-`--verbose`. With unsaved edits it passes them as flags after an administrator prompt. Saved
-Reboot, Download and verify only, and Suppress console output toggles do not affect app runs.
+`dryRun`, `reboot` and `silentMode` are overridden only when their flag is given, in either form:
+`--dry-run` / `--no-dry-run`, `--reboot` / `--no-reboot`, `--silent` / `--no-silent`. Releases up to
+pilot-v2026.12.23.2234 override these three on every run.
+
+`userscriptOnly` and `verboseMode` are different: the CLI writes its own value for each of them on
+every run, including when the flag is absent and therefore `false`. Use `--userscript` and
+`--verbose` instead.
+
+A settings app run with nothing unsaved passes only `--verbose`. With unsaved edits it passes them
+as flags after an administrator prompt.
 
 Per-item manifest fields override the global configuration for `followRedirects`,
 `expectedTeamID` and `allowUnsigned`. See [Manifest Reference](Manifest-Reference).
@@ -77,10 +80,10 @@ defaults read /Library/Managed\ Preferences/com.github.bootstrapmate
 | `verifyPackageSignatures` | Bool | `true` | Verify installer package signatures |
 | `expectedTeamID` | String | none | Require packages signed by this Apple Team ID |
 | `allowUnsigned` | Bool | `false` | Permit untrusted or unsigned packages |
-| `reboot` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
-| `dryRun` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
+| `reboot` | Bool | `false` | Overridden only when its flag is given; see Precedence |
+| `dryRun` | Bool | `false` | Overridden only when its flag is given; see Precedence |
 | `userscriptOnly` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
-| `silentMode` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
+| `silentMode` | Bool | `false` | Overridden only when its flag is given; see Precedence |
 | `verboseMode` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
 
 Many keys accept more than one spelling. The alternatives are listed under each key; the first
@@ -272,10 +275,11 @@ takes precedence over this key for that item.
 * **Default**: `false`
 * **Also accepted**: `Reboot`; `SilentMode`, `silent`; `VerboseMode`, `verbose`
 
-These mirror `--reboot`, `--dry-run`, `--userscript`, `--silent` and `--verbose`. They are read,
-but the CLI overwrites all five on every run with the value of its own flag, so a profile value
-does not reach the run. Console verbosity is also fixed from the flags before any preference is
-read. Pass the flags instead.
+These mirror `--reboot`, `--dry-run`, `--userscript`, `--silent` and `--verbose`. `reboot`,
+`dryRun` and `silentMode` apply unless the matching flag or its `--no-` form is given.
+`userscriptOnly` and `verboseMode` are read, but the CLI overwrites both on every run with the
+value of its own flag, so a profile value does not reach the run. Pass `--userscript` and
+`--verbose` instead.
 
 ## Keys BootstrapMate does not support
 
