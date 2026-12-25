@@ -96,8 +96,8 @@ labels appear — `DEBUG`, `INFO`, `WARN`, `ERROR`. Success is written as `INFO`
 
 The console gets icon prefixes instead: `[~]` debug, `[i]` info, `[!]` warning, `[x]` error,
 `[+]` success. `--silent` suppresses console output entirely; `[~]` lines only appear with
-`--verbose`. Setting `verboseMode` by profile does not add them. `silentMode` by profile does
-suppress output, from the point the preferences are applied, unless `--no-silent` is given.
+`--verbose` or the `verboseMode` preference. The preference and `silentMode` take effect from the
+point the preferences are applied, unless the `--no-` form is given. Releases up to pilot-v2026.12.23.2234 ignore `verboseMode`.
 
 ### Structured markers
 

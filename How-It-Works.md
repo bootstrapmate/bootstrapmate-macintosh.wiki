@@ -168,7 +168,9 @@ successful run empties `/Library/Managed Bootstrap/cache`.
 The session is closed — `completed`, `partial_failure` if any `ERROR` line was logged, or
 `failed` if the preflight failed — and `last-run.json` is rewritten. If `--reboot` (or the
 `reboot` preference, see [Preferences](Preferences)) is set, the run succeeded and it was not a
-baseline, BootstrapMate then waits five seconds and asks macOS to restart. Cleanup then deletes
+baseline, BootstrapMate then waits five seconds and runs `/sbin/shutdown -r now`, which does not wait
+for apps in a logged-in session to quit. Releases up to pilot-v2026.12.23.2234 ask System Events to restart instead, which
+does nothing with nobody logged in. Cleanup then deletes
 `/Library/LaunchDaemons/com.github.bootstrapmate.plist` and runs
 `launchctl bootout system/com.github.bootstrapmate`, falling back to `launchctl remove` if that
 fails. This happens at the end of every run except a dry run — success, failure, preflight

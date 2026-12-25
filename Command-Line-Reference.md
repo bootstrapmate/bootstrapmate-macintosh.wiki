@@ -30,10 +30,10 @@ product; the installed file is `managedbootstrapinstall`.
 | `--headers <string>` | Option | none | `Authorization` header value for downloads |
 | `--dry-run`, `--no-dry-run` | Flag | the `dryRun` preference, else off | Download and verify every item; install nothing, run no scripts |
 | `--follow-redirects`, `--no-follow-redirects` | Flag | the `followRedirects` preference, else on | Follow or refuse HTTP redirects |
-| `--userscript` | Flag | `false` | Run only userland scripts, then exit |
+| `--userscript`, `--no-userscript` | Flag | the `userscriptOnly` preference, else off | Run only userland scripts, then exit |
 | `--reboot`, `--no-reboot` | Flag | the `reboot` preference, else off | Reboot after a successful provisioning run |
 | `--silent`, `--no-silent` | Flag | the `silentMode` preference, else off | No console output, no dialog |
-| `--verbose` | Flag | `false` | Debug lines on the console, and the effective configuration |
+| `--verbose`, `--no-verbose` | Flag | the `verboseMode` preference, else off | Debug lines on the console, and the effective configuration |
 | `--no-dialog` | Flag | `false` | Disable the SwiftDialog window |
 | `--dialog-title <string>` | Option | the `dialogTitle` preference | Dialog title |
 | `--dialog-message <string>` | Option | the `dialogMessage` preference | Dialog message |
@@ -95,15 +95,15 @@ refuses them: a redirected download then fails with the 3xx status and the addre
 to, and the log names both. `--follow-redirects` turns following back on over a preference that
 refuses them. An item's own `followRedirects` field still overrides either for that item.
 
-### `--userscript`
+### `--userscript`, `--no-userscript`
 
 * **Type**: Flag
-* **Default**: `false`
+* **Default**: the `userscriptOnly` preference, else off
 
 Runs only the items of type `userscript` in the `userland` stage, then exits. Invoked as root,
 each script runs as the console user; if no user is logged in, each script fails. The preflight
 does not run, so this mode is never throttled. Exits 0 when every script succeeded and 1 when any
-failed.
+failed. Releases up to pilot-v2026.12.23.2234 have no `--no-userscript` and ignore the preference.
 
 ### `--reboot`, `--no-reboot`
 
@@ -121,10 +121,10 @@ baseline run. A failed run, a baseline run and a dry run never reboot.
 Suppresses all console output. It also disables the SwiftDialog window. File logging is
 unaffected.
 
-### `--verbose`
+### `--verbose`, `--no-verbose`
 
 * **Type**: Flag
-* **Default**: `false`
+* **Default**: the `verboseMode` preference, else off
 
 Writes debug-level lines to the console, and makes BootstrapMate log the effective
 configuration under `Current Configuration:` near the start of the run. This is the fastest way

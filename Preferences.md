@@ -19,13 +19,10 @@ supplied. So are `followRedirects` (from `--follow-redirects` / `--no-follow-red
 `verifyPackageSignatures` (from `--no-verify-signature`) and `allowUnsigned` (from
 `--allow-unsigned`).
 
-`dryRun`, `reboot` and `silentMode` are overridden only when their flag is given, in either form:
-`--dry-run` / `--no-dry-run`, `--reboot` / `--no-reboot`, `--silent` / `--no-silent`. Releases up to
-pilot-v2026.12.23.2234 override these three on every run.
-
-`userscriptOnly` and `verboseMode` are different: the CLI writes its own value for each of them on
-every run, including when the flag is absent and therefore `false`. Use `--userscript` and
-`--verbose` instead.
+`dryRun`, `reboot`, `silentMode`, `userscriptOnly` and `verboseMode` are overridden only when their
+flag is given, in either form: `--dry-run` / `--no-dry-run`, `--reboot` / `--no-reboot`, `--silent`
+/ `--no-silent`, `--userscript` / `--no-userscript`, `--verbose` / `--no-verbose`. Releases up to pilot-v2026.12.23.2234
+override all five on every run, and have no `--no-` form of `--userscript` or `--verbose`.
 
 A settings app run with nothing unsaved passes only `--verbose`. With unsaved edits it passes them
 as flags after an administrator prompt.
@@ -82,9 +79,9 @@ defaults read /Library/Managed\ Preferences/com.github.bootstrapmate
 | `allowUnsigned` | Bool | `false` | Permit untrusted or unsigned packages |
 | `reboot` | Bool | `false` | Overridden only when its flag is given; see Precedence |
 | `dryRun` | Bool | `false` | Overridden only when its flag is given; see Precedence |
-| `userscriptOnly` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
+| `userscriptOnly` | Bool | `false` | Overridden only when its flag is given; see Precedence |
 | `silentMode` | Bool | `false` | Overridden only when its flag is given; see Precedence |
-| `verboseMode` | Bool | `false` | Overridden by the CLI on every run; see Precedence |
+| `verboseMode` | Bool | `false` | Overridden only when its flag is given; see Precedence |
 
 Many keys accept more than one spelling. The alternatives are listed under each key; the first
 spelling found wins, in the order given.
@@ -275,11 +272,9 @@ takes precedence over this key for that item.
 * **Default**: `false`
 * **Also accepted**: `Reboot`; `SilentMode`, `silent`; `VerboseMode`, `verbose`
 
-These mirror `--reboot`, `--dry-run`, `--userscript`, `--silent` and `--verbose`. `reboot`,
-`dryRun` and `silentMode` apply unless the matching flag or its `--no-` form is given.
-`userscriptOnly` and `verboseMode` are read, but the CLI overwrites both on every run with the
-value of its own flag, so a profile value does not reach the run. Pass `--userscript` and
-`--verbose` instead.
+These mirror `--reboot`, `--dry-run`, `--userscript`, `--silent` and `--verbose`, and apply unless
+the matching flag or its `--no-` form is given. Releases up to pilot-v2026.12.23.2234 overwrite all five on every run, so a
+profile value does not reach the run there.
 
 ## Keys BootstrapMate does not support
 

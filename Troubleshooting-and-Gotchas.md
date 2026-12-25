@@ -239,12 +239,6 @@ The dialog is also disabled by `enableDialog` set to `false`, `--no-dialog` or `
 Each of these is present in the current code. The observable consequence is stated; no fix or
 timeline is implied.
 
-**Two boolean preferences are overridden by the CLI on every run.** `userscriptOnly` and
-`verboseMode` are read from the profile, but the CLI then writes its own flag value for each of
-them whether or not the flag was passed. Consequence: on the LaunchDaemon-driven run, which passes
-no setting flags, both are `false` whatever the profile says. Use `--userscript` and `--verbose`
-instead.
-
 **The per-phase status plist is replaced on success.** After a successful run,
 `/Library/Preferences/com.github.bootstrapmate.plist` is overwritten with only
 `LastRunVersion`, `LastUpdated` and `Architecture`. Consequence: per-phase `Stage`, `ExitCode`

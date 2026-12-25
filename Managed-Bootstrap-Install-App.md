@@ -62,9 +62,9 @@ wrong type, another domain or a profile-forced key is refused, and the helper lo
 with `NSLog`.
 
 Saved Reboot after completion, Download and verify only, and Suppress console output toggles apply
-to daemon-driven runs and app runs. **Enable verbose logging** and **Only run userland scripts** are
-overridden by the CLI on every run, and the app never passes `--userscript`. See
-[Preferences](Preferences).
+to daemon-driven runs and app runs, and so do **Enable verbose logging** and **Only run userland
+scripts**, although an app run always passes `--verbose`. Releases up to pilot-v2026.12.23.2234 override those last two on
+every run. See [Preferences](Preferences).
 
 ## Run
 
@@ -72,7 +72,7 @@ The Run tab has a **Run Managed Bootstrap Install** button, **Stop**, **Clear**,
 toggle that shows or hides debug lines in the console view. A run with nothing unsaved passes only
 `--verbose`. With unsaved edits it passes them as flags after an administrator prompt:
 `--jsonurl`, `--no-follow-redirects`, `--dry-run` or `--no-dry-run`, `--reboot` or `--no-reboot`,
-`--silent` or `--no-silent`, `--no-dialog`, and `--dialog-title`, `--dialog-message` or
+`--silent` or `--no-silent`, `--userscript` or `--no-userscript`, `--no-dialog`, and `--dialog-title`, `--dialog-message` or
 `--network-timeout` when those differ from their defaults.
 The output streams into the console view as it happens, and the tab ends on Completed or
 `Failed (exit <code>)`.
